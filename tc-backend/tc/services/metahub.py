@@ -1,7 +1,7 @@
-"""HTTP client for the MetaHub tag service.
+"""HTTP adapter for the optional MetaHub tag-catalog provider.
 
-TC stores node data and tag ids; MetaHub owns tag relationships. These
-helpers resolve/expand tags and back the cross-type search.
+TC does not call MetaHub on the read path. This module only fetches a catalog
+snapshot that is mirrored into TC's local tag tables.
 """
 
 from __future__ import annotations
@@ -36,13 +36,8 @@ def _url(path: str) -> str:
     return f"{host}{path}"
 
 
-async def expand_tag_ids(tag_ids: list[int]) -> list[int]:
-    """Return the given tags plus their descendants."""
-    try:
-        resp = await get_client().post(_url("/api/tags/expand"), json=tag_ids)
-        resp.raise_for_status()
-        return resp.json()
-    except Exception:
-        return list(tag_ids)
-
-
+async def fetch_snapshot() -> dict:
+    """Fetch the full tag catalog snapshot from MetaHub."""
+    resp = await get_client().get(_url("/api/tags/snapshot"), timeout=10.0)
+    resp.raise_for_status()
+    return resp.json()

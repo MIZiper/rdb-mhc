@@ -82,6 +82,8 @@
 					"KEYCLOAK_URL_PUBLIC": "http://localhost:8080",
 					"KEYCLOAK_REALM": "master",
 					"KEYCLOAK_CLIENT_ID": "miz",
+					"TC_TAG_PROVIDER": "metahub",
+					"TC_METAHUB": "localhost:8033",
 				}
 			},
 			"command": [

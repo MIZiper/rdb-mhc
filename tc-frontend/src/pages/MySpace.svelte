@@ -6,7 +6,7 @@
         NavItem,
         NavLink,
     } from "@sveltestrap/sveltestrap";
-    import { getContext, onMount } from "svelte";
+    import { onMount } from "svelte";
     import { searchParams } from "sv-router";
     import ResourceItem from "../components/ResourceItem.svelte";
     import Pagination from "../components/Pagination.svelte";
@@ -21,8 +21,7 @@
         { key: "archived", label: "Archived" },
     ];
 
-    const metahubHost = (getContext("mh_host") as string) || "";
-    const list = useNodeList(metahubHost, 10);
+    const list = useNodeList(10);
     let activeTab = $state("");
 
     function load(status: string, page: number) {

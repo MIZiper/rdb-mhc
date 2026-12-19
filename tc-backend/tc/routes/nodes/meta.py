@@ -32,13 +32,13 @@ from tc.models import (
     NodeStatusUpdate,
     NodeUpdate,
 )
-from tc.services.metahub import expand_tag_ids
 from tc.services.nodes import (
     NODE_META_COLUMNS,
     load_tags_map,
     row_to_meta,
     visibility_clause,
 )
+from tc.services.tags import expand_tag_ids
 from tc.settings import settings
 
 router = APIRouter(prefix="/nodes")
@@ -138,7 +138,7 @@ async def search_nodes_by_tags(
 
     search_ids = tag_ids
     if mode in ("ancestors", "expanded"):
-        search_ids = await expand_tag_ids(tag_ids)
+        search_ids = await expand_tag_ids(conn, tag_ids)
 
     v_clause, v_args = visibility_clause(user, "n", use_and=True)
     args: list = v_args + [search_ids]

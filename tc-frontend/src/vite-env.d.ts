@@ -2,7 +2,6 @@
 /// <reference types="vite/client" />
 
 interface RuntimeConfig {
-    MH_HOST?: string;
     [key: string]: string | undefined;
 }
 

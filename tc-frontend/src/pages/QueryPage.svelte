@@ -13,11 +13,11 @@
     } from "@sveltestrap/sveltestrap";
     import { getContext, onMount } from "svelte";
     import { searchParams } from "sv-router";
-    import { TagsSelector, type TagMeta } from "@mizip/metahub";
     import ResourceItem from "../components/ResourceItem.svelte";
     import Pagination from "../components/Pagination.svelte";
-    import type { ItemMeta } from "../types";
-    import { fetchTagsInfo, constructTagsById } from "../lib/api/metahub";
+    import TagsSelector from "../components/TagsSelector.svelte";
+    import type { ItemMeta, TagMeta } from "../types";
+    import { fetchTagsInfo, constructTagsById } from "../lib/api/tags";
     import { fetchFieldKeys, fetchTypes, queryNodes } from "../lib/api";
     import type { FieldKey, TypeDescriptor } from "../types";
     import {
@@ -33,7 +33,6 @@
     } from "../lib/utils/url";
 
     let router: any = getContext("router");
-    let metahub_host = (getContext("mh_host") as string) || "";
 
     let types: TypeDescriptor[] = $state([]);
     let fieldKeys: FieldKey[] = $state([]);
@@ -144,7 +143,7 @@
         page = pageValue;
 
         if (tagIds.length > 0) {
-            const cache = await fetchTagsInfo(metahub_host, tagIds);
+            const cache = await fetchTagsInfo(tagIds);
             if (token !== applyToken) return;
             selectedTags = constructTagsById(tagIds, cache);
         }
@@ -241,7 +240,7 @@
             const uniqueTagIds = [
                 ...new Set(data.items.flatMap((it: any) => it.tag_ids)),
             ] as number[];
-            const cache = await fetchTagsInfo(metahub_host, uniqueTagIds);
+            const cache = await fetchTagsInfo(uniqueTagIds);
             if (token !== runToken) return;
 
             items = data.items.map((e: any) => ({

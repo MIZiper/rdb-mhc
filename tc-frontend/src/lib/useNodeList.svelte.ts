@@ -1,5 +1,5 @@
 import type { ItemMeta } from "../types";
-import { constructTagsById, fetchTagsInfo } from "./api/metahub";
+import { constructTagsById, fetchTagsInfo } from "./api/tags";
 
 export interface NodePage {
     items: any[];
@@ -10,7 +10,7 @@ export interface NodePage {
  * Shared list state + loading for node pages: fetches a page of raw node
  * metadata, resolves tags and maps everything to ``ItemMeta``.
  */
-export function useNodeList(metahubHost: string, pageSize = 10) {
+export function useNodeList(pageSize = 10) {
     let items = $state<ItemMeta[]>([]);
     let total = $state(0);
     let loading = $state(false);
@@ -23,7 +23,7 @@ export function useNodeList(metahubHost: string, pageSize = 10) {
         const uniqueTagIds = [
             ...new Set(rawItems.flatMap((item) => item.tag_ids)),
         ] as number[];
-        const cache = await fetchTagsInfo(metahubHost, uniqueTagIds);
+        const cache = await fetchTagsInfo(uniqueTagIds);
         return rawItems.map((e) => ({
             id: e.id,
             title: e.title,

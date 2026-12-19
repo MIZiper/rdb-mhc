@@ -4,7 +4,7 @@
     import type { ItemMeta } from "../types";
 
     import { getContext, onMount } from "svelte";
-    import { constructTagsById, fetchTagsInfo } from "../lib/api/metahub";
+    import { constructTagsById, fetchTagsInfo } from "../lib/api/tags";
     import { authFetch, getAuthContext } from "../lib/auth";
 
     let router: any = getContext("router");
@@ -12,7 +12,6 @@
     let loading = $state(false);
 
     let totalItems = $state(0);
-    let metahub_host = (getContext("mh_host") as string) || "";
 
     async function loadData(tag_ids: number[]) {
         loading = true;
@@ -29,7 +28,7 @@
             ...new Set(data.items.flatMap((item: any) => item.tag_ids)),
         ] as number[];
 
-        const tags_cache = await fetchTagsInfo(metahub_host, uniqueTagIds);
+        const tags_cache = await fetchTagsInfo(uniqueTagIds);
 
         items = data.items.map((e: any) => ({
             id: e.id,

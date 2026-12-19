@@ -11,14 +11,13 @@
     import ResourceItem from "../components/ResourceItem.svelte";
     import type { ItemMeta } from "../types";
     import { getContext } from "svelte";
-    import { fetchTagsInfo, constructTagsById } from "../lib/api/metahub";
+    import { fetchTagsInfo, constructTagsById } from "../lib/api/tags";
     import { searchParams } from "sv-router";
     import { registry } from "../modules/registry";
     import { authFetch, getAuthContext } from "../lib/auth";
 
     let router: any = getContext("router");
     const type_name = router.route.getParams("/types/:type_name").type_name;
-    let metahub_host = (getContext("mh_host") as string) || "";
 
     let processor = $derived(registry.getProcessor(type_name));
 
@@ -63,7 +62,7 @@
                 ...new Set(data.items.flatMap((item: any) => item.tag_ids)),
             ] as number[];
 
-            const tags_cache = await fetchTagsInfo(metahub_host, uniqueTagIds);
+            const tags_cache = await fetchTagsInfo(uniqueTagIds);
 
             items = data.items.map((e: any) => ({
                 id: e.id,

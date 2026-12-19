@@ -10,6 +10,7 @@ from tc.content_types.registry import get_descriptor
 from tc.content_types.seed import seed_data_types
 from tc.db.connection import get_db
 from tc.services.nodes import persist_content, reindex_node_fields
+from tc.services.tags import current_provider, sync_configured_provider
 
 router = APIRouter(prefix="/admin")
 
@@ -47,3 +48,18 @@ async def seed_types(
     """Re-sync code-defined descriptors into the database."""
     await seed_data_types(conn)
     return {"status": "ok"}
+
+
+@router.post("/tags/sync")
+async def sync_tags(
+    conn: Connection = Depends(get_db),
+    user: dict = Depends(require_role(ROLE_EDIT_ANY)),
+):
+    """Refresh the local tag mirror from the configured catalog provider."""
+    provider = current_provider()
+    synced = await sync_configured_provider(conn)
+    return {
+        "status": "ok",
+        "provider": provider,
+        "synced": synced,
+    }

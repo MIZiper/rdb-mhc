@@ -13,10 +13,10 @@
     } from "@sveltestrap/sveltestrap";
     import { getContext, onMount } from "svelte";
     import { searchParams } from "sv-router";
-    import { TagsSelector, type TagMeta } from "@mizip/metahub";
     import { aggregateNodes, fetchFieldKeys, fetchTypes } from "../lib/api";
-    import { constructTagsById, fetchTagsInfo } from "../lib/api/metahub";
-    import type { AggregateGroup, FieldKey, TypeDescriptor } from "../types";
+    import TagsSelector from "../components/TagsSelector.svelte";
+    import { constructTagsById, fetchTagsInfo } from "../lib/api/tags";
+    import type { AggregateGroup, FieldKey, TagMeta, TypeDescriptor } from "../types";
     import {
         boolParam,
         canonicalSearch,
@@ -28,7 +28,6 @@
     } from "../lib/utils/url";
 
     let router: any = getContext("router");
-    let metahub_host = (getContext("mh_host") as string) || "";
 
     let types: TypeDescriptor[] = $state([]);
     let fieldKeys: FieldKey[] = $state([]);
@@ -142,7 +141,7 @@
         groupByTag = boolParam(stringParam(params, "group_by_tag"));
 
         if (tagIds.length > 0) {
-            const cache = await fetchTagsInfo(metahub_host, tagIds);
+            const cache = await fetchTagsInfo(tagIds);
             if (token !== applyToken) return;
             selectedTags = constructTagsById(tagIds, cache);
         }

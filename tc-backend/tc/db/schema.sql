@@ -84,6 +84,48 @@ CREATE INDEX IF NOT EXISTS idx_node_tags_tag_id ON node_tags(tag_id);
 CREATE INDEX IF NOT EXISTS idx_node_tags_node_id ON node_tags(node_id);
 
 -- ---------------------------------------------------------------------------
+-- Tag catalog mirror.
+--
+-- TC keeps its own copy of categories/tags/hierarchy so display, filtering and
+-- parent-tag expansion do not call the tag provider at runtime. node_tags
+-- continues to store the local numeric catalog id. The provider-owned
+-- external_ref is the stable identity: names, categories and parents may
+-- change without rewriting node_tags.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tag_categories (
+    id           SERIAL PRIMARY KEY,
+    provider_id  TEXT NOT NULL DEFAULT 'local',
+    external_ref TEXT NOT NULL,
+    name         TEXT NOT NULL,
+    state        TEXT NOT NULL DEFAULT 'active',
+    updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (provider_id, external_ref)
+);
+
+CREATE TABLE IF NOT EXISTS tag_catalog (
+    id           SERIAL PRIMARY KEY,
+    provider_id  TEXT NOT NULL DEFAULT 'local',
+    external_ref TEXT NOT NULL,
+    category_id  INTEGER REFERENCES tag_categories(id) ON DELETE SET NULL,
+    parent_id    INTEGER REFERENCES tag_catalog(id) ON DELETE SET NULL,
+    name         TEXT NOT NULL,
+    exposed      BOOLEAN NOT NULL DEFAULT FALSE,
+    state        TEXT NOT NULL DEFAULT 'active',
+    updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (provider_id, external_ref)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tag_catalog_category ON tag_catalog(category_id);
+CREATE INDEX IF NOT EXISTS idx_tag_catalog_parent ON tag_catalog(parent_id);
+CREATE INDEX IF NOT EXISTS idx_tag_catalog_state ON tag_catalog(state);
+
+CREATE TABLE IF NOT EXISTS tag_sync_state (
+    provider_id TEXT PRIMARY KEY,
+    synced_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    cursor      TEXT
+);
+
+-- ---------------------------------------------------------------------------
 -- Contributions: several source resources may push content into one node.
 -- The nodes.source_* columns remain the single owner link; this table records
 -- every source that contributed data (upserted per node + source resource).

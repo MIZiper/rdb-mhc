@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from tc.routes import admin, config, files, permissions, types
+from tc.routes import admin, config, files, permissions, tags, types
 from tc.routes.nodes import contributions, content, meta, push, query, state
 
 api_router = APIRouter()
@@ -14,6 +14,7 @@ api_router = APIRouter()
 # keeping a stable order avoids surprises).
 api_router.include_router(config.router)
 api_router.include_router(permissions.router)
+api_router.include_router(tags.router)
 api_router.include_router(meta.router)
 api_router.include_router(content.router)
 api_router.include_router(state.router)

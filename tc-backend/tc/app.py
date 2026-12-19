@@ -15,6 +15,7 @@ from tc.db import connection
 from tc.db.schema import ensure_schema
 from tc.routes import api_router
 from tc.services.metahub import close_client
+from tc.services.tags import sync_configured_provider
 from tc.settings import settings
 
 logging.basicConfig(level=logging.INFO)
@@ -32,6 +33,12 @@ async def lifespan(app: FastAPI) -> None:
         async with connection.pool.acquire() as conn:
             await ensure_schema(conn)
             await seed_data_types(conn)
+            try:
+                synced = await sync_configured_provider(conn)
+                if synced is not None:
+                    logger.info("Synced tag catalog from provider: %s", synced)
+            except Exception as exc:  # noqa: BLE001 - offline mirror stays usable
+                logger.warning("Tag catalog sync failed (using local mirror): %s", exc)
     yield
     await connection.close_pool()
     await close_client()

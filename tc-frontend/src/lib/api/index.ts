@@ -20,4 +20,9 @@ export {
 } from "./nodes";
 export { uploadImage, deleteImage } from "./files";
 export type { UploadedImage } from "./files";
-export { fetchTagsInfo, constructTagsById } from "./metahub";
+export {
+    fetchTagsInfo,
+    constructTagsById,
+    fetchTagCategories,
+    fetchCategoryTags,
+} from "./tags";

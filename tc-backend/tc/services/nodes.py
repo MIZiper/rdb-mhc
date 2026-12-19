@@ -19,7 +19,7 @@ from tc.content_types.registry import get_descriptor, is_source_item
 from tc.models.node import NodeMetaRead
 from tc.models.query import QueryFilter
 from tc.services.files import link_file_refs
-from tc.services.metahub import expand_tag_ids
+from tc.services.tags import expand_tag_ids
 from tc.settings import settings
 
 # Column list used by every "meta" SELECT; row_to_meta expects this shape.
@@ -178,7 +178,7 @@ async def build_conditions(
     if tag_ids:
         resolved = tag_ids
         if tag_mode == "ancestors":
-            resolved = await expand_tag_ids(tag_ids)
+            resolved = await expand_tag_ids(conn, tag_ids)
         conditions.append(
             "EXISTS (SELECT 1 FROM node_tags nt WHERE nt.node_id=n.id "
             f"AND nt.tag_id = ANY(${add(list(resolved))}::int[]))"

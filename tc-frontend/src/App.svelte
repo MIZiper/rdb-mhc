@@ -14,7 +14,6 @@
 
   import { Router } from "sv-router";
   import { setContext, onMount } from "svelte";
-  import { getConfig } from "./lib/utils/env";
   import { router } from "./router";
   import "./modules";
   import {
@@ -26,7 +25,6 @@
     type AuthState,
   } from "./lib/auth";
 
-  setContext("mh_host", getConfig("MH_HOST"));
   setContext("router", router);
 
   let auth: AuthState = $state({

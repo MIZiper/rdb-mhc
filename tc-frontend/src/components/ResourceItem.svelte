@@ -7,7 +7,6 @@
         CardTitle,
     } from "@sveltestrap/sveltestrap";
     import type { ItemMeta } from "../types";
-    import { getContext } from "svelte";
     import {
         sourceSystemLabel,
         statusColor,
@@ -24,7 +23,6 @@
         item: ItemMeta;
         class?: string;
     } = $props();
-    let metahub_host = (getContext("mh_host") as string) || "";
 </script>
 
 <Card class="position-relative shadow-sm {item.data_type ? 'ps-4' : ''} {className}">
@@ -68,7 +66,7 @@
     <CardFooter class="py-2 d-flex flex-wrap align-items-center gap-2">
         <div class="d-flex flex-wrap gap-1 flex-grow-1">
             {#each item.tags as tag}
-                <TagChip {tag} metahubHost={metahub_host} />
+                <TagChip {tag} />
             {/each}
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2 small text-secondary ms-auto">

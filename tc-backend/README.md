@@ -30,7 +30,11 @@ tc/
 
 ## Environment variables
 
-- `TC_METAHUB` — MetaHub service host (default: `localhost:8033`)
+- `TC_TAG_PROVIDER` — tag catalog provider: `local` (default) or `metahub`.
+  `local` needs no external tag service; `metahub` mirrors MetaHub's catalog
+  into local tables.
+- `TC_METAHUB` — MetaHub service host (default: `localhost:8033`, used only
+  when `TC_TAG_PROVIDER=metahub`)
 - `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_HOST` / `POSTGRES_PORT`
 - `KEYCLOAK_URL` / `KEYCLOAK_URL_PUBLIC` / `KEYCLOAK_REALM` / `KEYCLOAK_CLIENT_ID` — Keycloak
   (`KEYCLOAK_URL_PUBLIC` is the browser-reachable URL used as the token issuer;
@@ -94,6 +98,26 @@ PUT /api/nodes/{id}/push/data
   edit check.
 
 ---
+
+## Tag catalog
+
+TC owns a local tag mirror (`tag_categories`, `tag_catalog`), so display,
+tag filtering and parent-tag expansion do not call MetaHub at runtime:
+
+- `GET /api/tags/categories` — active categories
+- `GET /api/tags/with-parent?category_id=...` — tags and parent links
+- `POST /api/tags/resolve` — resolve local tag ids to metadata
+- `POST /api/tags/expand` — requested ids plus active descendants
+- `POST /api/tags`, `PATCH /api/tags/{id}`, `POST /api/tags/categories` —
+  local-provider catalog management (requires `nodes:edit_any` when auth is
+  configured; rejected for external providers)
+
+`tag_catalog.external_ref` is the provider-owned stable reference; names,
+categories and parent links may change without rewriting `node_tags`.
+Switch to MetaHub with `TC_TAG_PROVIDER=metahub`; startup and
+`POST /api/admin/tags/sync` refresh the local mirror from
+`GET /api/tags/snapshot`. If MetaHub is offline, the last mirror stays usable
+for display and direct tag filtering.
 
 ## Stored files
 

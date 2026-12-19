@@ -13,10 +13,10 @@
         Row,
     } from "@sveltestrap/sveltestrap";
 
-    import { TagsSelector, type TagMeta } from "@mizip/metahub";
-    import type { ItemDetail, NodeContribution } from "../types";
+    import type { ItemDetail, NodeContribution, TagMeta } from "../types";
     import { getContext, onMount } from "svelte";
-    import { constructTagsById, fetchTagsInfo } from "../lib/api/metahub";
+    import { constructTagsById, fetchTagsInfo } from "../lib/api/tags";
+    import TagsSelector from "../components/TagsSelector.svelte";
     import { registry, type BaseProcessor } from "../modules/registry";
     import { authFetch, hasRole, getAuthState } from "../lib/auth";
     import { deleteImage } from "../lib/api/files";
@@ -35,7 +35,6 @@
     let params = router.route.getParams("/items/:id");
     let item_id = params.id;
     let item: ItemDetail | null = $state(null);
-    let metahub_host = (getContext("mh_host") as string) || "";
     let processor: BaseProcessor | null = $state(null);
     let loadError = $state("");
     let contributions: NodeContribution[] = $state([]);
@@ -82,7 +81,7 @@
         }
         const data = await res.json();
 
-        const tags_cache = await fetchTagsInfo(metahub_host, data.tag_ids);
+        const tags_cache = await fetchTagsInfo(data.tag_ids);
 
         item = {
             id: data.id,
@@ -250,7 +249,7 @@
                 return;
             }
             const data = await res.json();
-            const tags_cache = await fetchTagsInfo(metahub_host, data.tag_ids);
+            const tags_cache = await fetchTagsInfo(data.tag_ids);
             item = {
                 ...item,
                 title: data.title,
@@ -299,7 +298,7 @@
                 <div class="d-flex flex-wrap align-items-center gap-1">
                     <span class="small text-secondary me-1">Tags:</span>
                     {#each item.tags as tag}
-                        <TagChip {tag} metahubHost={metahub_host} />
+                        <TagChip {tag} />
                     {:else}
                         <span class="small text-muted">[No tags]</span>
                     {/each}

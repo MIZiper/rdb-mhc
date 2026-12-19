@@ -1,3 +1,1 @@
-window.__RUNTIME_CONFIG__ = {
-    MH_HOST: "http://localhost:5133",
-};
+window.__RUNTIME_CONFIG__ = {};

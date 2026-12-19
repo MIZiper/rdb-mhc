@@ -137,6 +137,39 @@ async def get_tag_descendants(tag_id: int, conn: Connection = Depends(get_db)):
     ]
 
 
+@router.get("/tags/snapshot")
+async def tags_snapshot(conn: Connection = Depends(get_db)):
+    """Full catalog snapshot consumed by downstream TC tag mirrors."""
+    categories = await conn.fetch(
+        "SELECT id, name, client_id FROM categories ORDER BY id"
+    )
+    tags = await conn.fetch(
+        "SELECT id, name, category_id, exposed, parent_id FROM tags ORDER BY id"
+    )
+    return {
+        "provider_id": "metahub",
+        "cursor": None,
+        "categories": [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "client_id": r["client_id"],
+            }
+            for r in categories
+        ],
+        "tags": [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "category_id": r["category_id"],
+                "exposed": r["exposed"],
+                "parent_id": r["parent_id"],
+            }
+            for r in tags
+        ],
+    }
+
+
 @router.get("/tags/exposed", response_model=list[TagRead])
 async def get_exposed_tags(
     category_id: int | None = Query(None),

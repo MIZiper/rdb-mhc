@@ -1,6 +1,19 @@
-import type { TagMeta } from "@mizip/metahub";
+/** A tag as exposed by TC's local tag catalog mirror. */
+export interface TagMeta {
+    id: number | null;
+    name: string;
+    parent_id?: number | null;
+    category_id?: number | null;
+    exposed?: boolean;
+    ref?: string;
+    state?: string;
+}
 
-export type { TagMeta };
+export interface TagCategory {
+    id: number;
+    name: string;
+    ref?: string;
+}
 
 /** A node as shown in lists. */
 export interface ItemMeta {

@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { TagsSelector, type TagMeta } from "@mizip/metahub";
+    import TagsSelector from "./TagsSelector.svelte";
+    import type { TagMeta } from "../types";
     import {
         Button,
         Card,

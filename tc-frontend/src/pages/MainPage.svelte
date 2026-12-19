@@ -17,8 +17,7 @@
     import { useNodeList } from "../lib/useNodeList.svelte";
 
     let router: any = getContext("router");
-    const metahubHost = (getContext("mh_host") as string) || "";
-    const list = useNodeList(metahubHost, 10);
+    const list = useNodeList(10);
 
     let searchBind = $state("");
     let qSearch = $state("");

@@ -26,6 +26,8 @@ export type {
     NodeQuery,
     AggregateRequest,
     AggregateGroup,
+    TagMeta,
+    TagCategory,
 } from "./types";
 
 export { getConfig } from "./lib/utils/env";
@@ -42,6 +44,8 @@ export {
     fetchContributionsBySource,
     fetchTagsInfo,
     constructTagsById,
+    fetchTagCategories,
+    fetchCategoryTags,
 } from "./lib/api";
 
 export {
