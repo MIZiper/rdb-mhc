@@ -15,7 +15,6 @@
   import { Router } from "sv-router";
   import { setContext, onMount } from "svelte";
   import { router } from "./router";
-  import "./modules";
   import {
     checkAuth,
     login,
@@ -58,13 +57,9 @@
       <NavItem>
         <NavLink class="link-light" href="/new">New</NavLink>
       </NavItem>
-      <Dropdown nav>
-        <DropdownToggle nav caret class="link-light">Advanced Search</DropdownToggle>
-        <DropdownMenu>
-          <DropdownItem href="/query">Cross-type Query</DropdownItem>
-          <DropdownItem href="/aggregate">Cross-type Aggregate</DropdownItem>
-        </DropdownMenu>
-      </Dropdown>
+      <NavItem>
+        <NavLink class="link-light" href="/tags">Tags</NavLink>
+      </NavItem>
       {#if auth.authenticated}
         <Dropdown nav>
           <DropdownToggle nav caret class="text-warning">{auth.user?.name || auth.user?.sub}</DropdownToggle>

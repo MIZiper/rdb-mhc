@@ -1,30 +1,26 @@
-# Stage 1: Build the tc-frontend (Svelte 5)
+# Stage 1: Build the RDB frontend (consumes @mizip/tc via the pnpm workspace)
 FROM node:22-slim AS frontend-builder
 WORKDIR /app
 RUN npm install -g pnpm
-COPY tc-frontend/package.json tc-frontend/pnpm-workspace.yaml ./
-RUN pnpm install
-COPY tc-frontend/ ./
-RUN pnpm build
+COPY pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY tc-frontend/package.json tc-frontend/
+COPY rdb-frontend/package.json rdb-frontend/
+COPY mh-frontend/package.json mh-frontend/
+RUN pnpm install --frozen-lockfile
+COPY tc-frontend/ tc-frontend/
+COPY rdb-frontend/ rdb-frontend/
+RUN pnpm --filter @mizip/rdb build
 
-
-
-# Stage 2: Set up the Python environment
+# Stage 2: Set up the Python environment (TC core package + RDB application)
 FROM python:3.12-slim
 WORKDIR /app
 
-# Install Python dependencies (layer cached when pyproject.toml unchanged)
-RUN pip install pip-tools
-COPY tc-backend/pyproject.toml tc-backend/README.md ./
-RUN pip-compile pyproject.toml --output-file=requirements.txt
-RUN pip install -r requirements.txt
+COPY tc-backend/ ./tc-backend/
+COPY rdb-backend/ ./rdb-backend/
+RUN pip install ./tc-backend ./rdb-backend
 
-# Copy backend source and install the package
-COPY tc-backend/ ./backend-src
-RUN pip install ./backend-src
-
-# Copy built frontend from Stage 1
-COPY --from=frontend-builder /app/dist /app/frontend-dist
+# Copy built RDB frontend from Stage 1
+COPY --from=frontend-builder /app/rdb-frontend/dist /app/frontend-dist
 
 ENV FRONTEND_DIST=/app/frontend-dist
 ENV POSTGRES_HOST=localhost
@@ -45,4 +41,4 @@ RUN chmod +x /entrypoint.sh
 EXPOSE 8000
 
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["uvicorn", "tc.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "rdb.main:app", "--host", "0.0.0.0", "--port", "8000"]

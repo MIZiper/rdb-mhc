@@ -17,6 +17,7 @@ from tc.db.connection import get_db
 from tc.models.tag import (
     TagCategoryCreate,
     TagCategoryRead,
+    TagCategoryUpdate,
     TagCreate,
     TagRead,
     TagResolved,
@@ -152,6 +153,62 @@ async def create_category(
     return TagCategoryRead(id=row["id"], name=row["name"], ref=row["ref"])
 
 
+@router.patch("/categories/{category_id}", response_model=TagCategoryRead)
+async def update_category(
+    category_id: int,
+    body: TagCategoryUpdate,
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(_require_tag_admin),
+):
+    tag_service.require_local_provider()
+    row = await conn.fetchrow(
+        """
+        UPDATE tag_categories
+        SET name = $1, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $2 AND provider_id = 'local' AND state = 'active'
+        RETURNING id, name, external_ref AS ref
+        """,
+        body.name,
+        category_id,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Tag category not found")
+    return TagCategoryRead(id=row["id"], name=row["name"], ref=row["ref"])
+
+
+@router.delete("/categories/{category_id}")
+async def delete_category(
+    category_id: int,
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(_require_tag_admin),
+):
+    tag_service.require_local_provider()
+    has_tags = await conn.fetchval(
+        """
+        SELECT 1 FROM tag_catalog
+        WHERE category_id = $1 AND provider_id = 'local' AND state = 'active'
+        LIMIT 1
+        """,
+        category_id,
+    )
+    if has_tags:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Category still contains tags; remove or move them first",
+        )
+    result = await conn.execute(
+        """
+        UPDATE tag_categories
+        SET state = 'deleted', updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1 AND provider_id = 'local' AND state = 'active'
+        """,
+        category_id,
+    )
+    if result == "UPDATE 0":
+        raise HTTPException(status_code=404, detail="Tag category not found")
+    return {"status": "deleted"}
+
+
 @router.post("", response_model=TagRead)
 async def create_tag(
     body: TagCreate,
@@ -161,7 +218,10 @@ async def create_tag(
     tag_service.require_local_provider()
     if body.category_id is not None:
         exists = await conn.fetchval(
-            "SELECT 1 FROM tag_categories WHERE id = $1 AND state = 'active'",
+            """
+            SELECT 1 FROM tag_categories
+            WHERE id = $1 AND provider_id = 'local' AND state = 'active'
+            """,
             body.category_id,
         )
         if not exists:
@@ -171,7 +231,10 @@ async def create_tag(
             )
     if body.parent_id is not None:
         exists = await conn.fetchval(
-            "SELECT 1 FROM tag_catalog WHERE id = $1 AND state = 'active'",
+            """
+            SELECT 1 FROM tag_catalog
+            WHERE id = $1 AND provider_id = 'local' AND state = 'active'
+            """,
             body.parent_id,
         )
         if not exists:
@@ -206,7 +269,11 @@ async def update_tag(
 ):
     tag_service.require_local_provider()
     existing = await conn.fetchrow(
-        "SELECT id FROM tag_catalog WHERE id = $1 AND state = 'active'", tag_id
+        """
+        SELECT id FROM tag_catalog
+        WHERE id = $1 AND provider_id = 'local' AND state = 'active'
+        """,
+        tag_id,
     )
     if existing is None:
         raise HTTPException(status_code=404, detail="Tag not found")
@@ -223,7 +290,10 @@ async def update_tag(
         parent_id = body.parent_id
         if parent_id is not None:
             parent = await conn.fetchval(
-                "SELECT 1 FROM tag_catalog WHERE id = $1 AND state = 'active'",
+                """
+                SELECT 1 FROM tag_catalog
+                WHERE id = $1 AND provider_id = 'local' AND state = 'active'
+                """,
                 parent_id,
             )
             if not parent:
@@ -275,7 +345,7 @@ async def delete_tag(
         """
         UPDATE tag_catalog
         SET state = 'deleted', updated_at = CURRENT_TIMESTAMP
-        WHERE id = $1 AND state <> 'deleted'
+        WHERE id = $1 AND provider_id = 'local' AND state = 'active'
         """,
         tag_id,
     )

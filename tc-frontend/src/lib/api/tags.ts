@@ -1,4 +1,5 @@
 import type { TagCategory, TagMeta } from "../../types";
+import { postJson, request } from "./client";
 
 type TagsCache = Record<number, TagMeta>;
 
@@ -54,4 +55,53 @@ export async function fetchCategoryTags(
     } catch {
         return [];
     }
+}
+
+export function createTagCategory(name: string): Promise<TagCategory> {
+    return postJson<TagCategory>("/api/tags/categories", { name });
+}
+
+export function updateTagCategory(
+    id: number,
+    name: string,
+): Promise<TagCategory> {
+    return request<TagCategory>(`/api/tags/categories/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+    });
+}
+
+export function deleteTagCategory(id: number): Promise<{ status: string }> {
+    return request<{ status: string }>(`/api/tags/categories/${id}`, {
+        method: "DELETE",
+    });
+}
+
+export interface TagWrite {
+    name: string;
+    category_id?: number | null;
+    parent_id?: number | null;
+    exposed?: boolean;
+}
+
+export function createTag(body: TagWrite): Promise<TagMeta> {
+    return postJson<TagMeta>("/api/tags", body);
+}
+
+export function updateTag(
+    id: number,
+    body: Partial<TagWrite>,
+): Promise<TagMeta> {
+    return request<TagMeta>(`/api/tags/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+}
+
+export function deleteTag(id: number): Promise<{ status: string }> {
+    return request<{ status: string }>(`/api/tags/${id}`, {
+        method: "DELETE",
+    });
 }

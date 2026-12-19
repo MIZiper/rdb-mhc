@@ -10,4 +10,8 @@ dependencies = []
 members = [
     "mh-backend",
     "tc-backend",
+    "rdb-backend",
 ]
+
+[tool.uv.sources]
+miz-tc = { workspace = true }

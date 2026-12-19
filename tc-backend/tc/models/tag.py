@@ -30,6 +30,10 @@ class TagCategoryCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
 
 
+class TagCategoryUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+
+
 class TagRead(BaseModel):
     id: int
     name: str

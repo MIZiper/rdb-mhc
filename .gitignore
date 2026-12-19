@@ -1,3 +1,9 @@
 node_modules
 **/public/css/
 **/public/js/
+
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/

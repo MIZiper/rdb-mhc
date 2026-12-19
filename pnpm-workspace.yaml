@@ -1,7 +1,9 @@
 packages:
   - "mh-frontend"
   - "tc-frontend"
+  - "rdb-frontend"
 overrides:
   "@mizip/metahub": "workspace:*"
+  "@mizip/tc": "workspace:*"
 allowBuilds:
   esbuild: true

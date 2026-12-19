@@ -15,7 +15,6 @@ from asyncpg.connection import Connection
 
 from tc.auth.permissions import (
     ROLE_CREATE,
-    ROLE_EDIT_ANY,
     can_see_node,
     check_edit_node,
     check_status_edit_allowed,
@@ -23,7 +22,6 @@ from tc.auth.permissions import (
     require_role,
 )
 from tc.auth.provider import get_current_user, get_optional_user
-from tc.content_types.registry import SOURCE_ITEM, all_descriptors
 from tc.db.connection import get_db
 from tc.models import (
     NodeCreate,
@@ -39,7 +37,6 @@ from tc.services.nodes import (
     visibility_clause,
 )
 from tc.services.tags import expand_tag_ids
-from tc.settings import settings
 
 router = APIRouter(prefix="/nodes")
 
@@ -169,107 +166,6 @@ async def search_nodes_by_tags(
     rows = await conn.fetch(query, *args)
     return NodeMetaList(
         items=[row_to_meta(row, row["tag_ids"]) for row in rows],
-        total=len(rows),
-    )
-
-
-@router.get("/source-candidates", response_model=NodeMetaList)
-async def list_source_candidates(
-    source_system: Optional[str] = Query(None),
-    q: str = Query(""),
-    page_size: int = Query(20, ge=1, le=100),
-    conn: Connection = Depends(get_db),
-    user: dict = Depends(get_current_user),
-):
-    """Unlinked Source Items the caller may attach to a source resource."""
-    types = [SOURCE_ITEM.type]
-    types += [
-        descriptor.type
-        for descriptor in all_descriptors()
-        if descriptor.source_system
-        and (source_system is None or descriptor.source_system == source_system)
-    ]
-    types = list(dict.fromkeys(types))
-
-    args: list = [types]
-    clauses = [
-        "n.source_system IS NULL",
-        "n.content_type = ANY($1::text[])",
-    ]
-    if ROLE_EDIT_ANY not in user.get("roles", []):
-        args.append(user["sub"])
-        clauses.append(f"n.creator_sub = ${len(args)}")
-    if q.strip():
-        args.append(f"%{q.strip()}%")
-        idx = len(args)
-        clauses.append(f"(n.title ILIKE ${idx} OR n.description ILIKE ${idx})")
-
-    args.append(page_size)
-    rows = await conn.fetch(
-        f"""SELECT {NODE_META_COLUMNS} FROM nodes n
-            WHERE {' AND '.join(clauses)}
-            ORDER BY n.updated_at DESC
-            LIMIT ${len(args)}""",
-        *args,
-    )
-    tags_map = await load_tags_map(conn, [row["id"] for row in rows])
-    return NodeMetaList(
-        items=[row_to_meta(row, tags_map.get(row["id"], [])) for row in rows],
-        total=len(rows),
-    )
-
-
-@router.get("/push-candidates", response_model=NodeMetaList)
-async def list_push_candidates(
-    q: str = Query(""),
-    data_type: Optional[str] = Query(None),
-    page_size: int = Query(20, ge=1, le=100),
-    conn: Connection = Depends(get_db),
-    user: dict = Depends(get_current_user),
-):
-    """Editable, non-frozen nodes a source application may push content into."""
-    args: list = []
-    clauses = [
-        "n.content_type IS NOT NULL",
-        "n.source_system IS NULL",
-    ]
-    if settings.frozen_status_set:
-        args.append(sorted(settings.frozen_status_set))
-        clauses.append(f"n.status <> ALL(${len(args)}::text[])")
-
-    if ROLE_EDIT_ANY not in user.get("roles", []):
-        args.append(user["sub"])
-        clauses.append(f"n.creator_sub = ${len(args)}")
-
-    source_types = [
-        descriptor.type
-        for descriptor in all_descriptors()
-        if descriptor.source_system
-    ]
-    if source_types:
-        args.append(source_types)
-        clauses.append(f"n.content_type <> ALL(${len(args)}::text[])")
-
-    if data_type:
-        args.append([SOURCE_ITEM.type, data_type])
-        clauses.append(f"n.content_type = ANY(${len(args)}::text[])")
-
-    if q.strip():
-        args.append(f"%{q.strip()}%")
-        idx = len(args)
-        clauses.append(f"(n.title ILIKE ${idx} OR n.description ILIKE ${idx})")
-
-    args.append(page_size)
-    rows = await conn.fetch(
-        f"""SELECT {NODE_META_COLUMNS} FROM nodes n
-            WHERE {' AND '.join(clauses)}
-            ORDER BY n.updated_at DESC
-            LIMIT ${len(args)}""",
-        *args,
-    )
-    tags_map = await load_tags_map(conn, [row["id"] for row in rows])
-    return NodeMetaList(
-        items=[row_to_meta(row, tags_map.get(row["id"], [])) for row in rows],
         total=len(rows),
     )
 

@@ -59,20 +59,19 @@
 			"group": "build"
 		},
 		{
-			"label": "(TClient) PostgreSQL",
+			"label": "(RDB) PostgreSQL",
 			"type": "shell",
 			"problemMatcher": [],
 			"command": [
-				"cd tc-backend",
+				"cd rdb-backend",
 				"&&",
 				"podman run -it --rm --name tc_postgres",
 				"-e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=password -e POSTGRES_DB=tc -p 5430:5432",
-				"-v ./tc/db/:/docker-entrypoint-initdb.d/",
-				"docker.io/library/postgres"
+								"docker.io/library/postgres"
 			],
 		},
 		{
-			"label": "(TClient) backend",
+			"label": "(RDB) backend",
 			"type": "shell",
 			"problemMatcher": "$python",
 			"options": {
@@ -87,15 +86,15 @@
 				}
 			},
 			"command": [
-				"cd tc-backend",
+				"cd rdb-backend",
 				"&&",
 				"until pg_isready -h localhost -p 5430; do echo 'Waiting for Postgres...'; sleep 1; done",
 				"&&",
-				"uv run uvicorn --reload --port=8030 tc.main:app"
+				"uv run uvicorn --reload --port=8030 rdb.main:app"
 			]
 		},
 		{
-			"label": "(TClient) frontend",
+			"label": "(RDB) frontend",
 			"type": "shell",
 			"problemMatcher": "$tsc",
 			"options": {
@@ -104,7 +103,7 @@
 				}
 			},
 			"command": [
-				"cd tc-frontend",
+				"cd rdb-frontend",
 				"&&",
 				"until /bin/nc -z localhost 8030; do sleep 1; done",
 				"&&",
@@ -112,12 +111,12 @@
 			]
 		},
 		{
-			"label": "🚀 TClient",
+			"label": "🚀 RDB",
 			"dependsOrder": "parallel",
 			"dependsOn": [
-				"(TClient) PostgreSQL",
-				"(TClient) backend",
-				"(TClient) frontend",
+				"(RDB) PostgreSQL",
+				"(RDB) backend",
+				"(RDB) frontend",
 			],
 			"group": "build"
 		},
@@ -128,9 +127,9 @@
 				"(MetaHub) PostgreSQL",
 				"(MetaHub) backend",
 				"(MetaHub) frontend",
-				"(TClient) PostgreSQL",
-				"(TClient) backend",
-				"(TClient) frontend",
+				"(RDB) PostgreSQL",
+				"(RDB) backend",
+				"(RDB) frontend",
 			],
 			"group": "build"
 		}

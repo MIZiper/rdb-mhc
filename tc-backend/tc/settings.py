@@ -41,10 +41,6 @@ class Settings:
     # MetaHub host (used only when tag_provider == "metahub")
     metahub_host: str
 
-    # File storage
-    storage_root: str
-    max_upload_mb: int
-
     # Statuses that make a node immutable for pushes / source content writes.
     frozen_statuses: str
 
@@ -56,10 +52,6 @@ class Settings:
         if self.keycloak_url_public and self.keycloak_realm:
             return f"{self.keycloak_url_public.rstrip('/')}/realms/{self.keycloak_realm}"
         return ""
-
-    @property
-    def max_upload_bytes(self) -> int:
-        return self.max_upload_mb * 1024 * 1024
 
     @property
     def frozen_status_set(self) -> set[str]:
@@ -84,8 +76,6 @@ def load_settings() -> Settings:
         keycloak_client_id=os.getenv("KEYCLOAK_CLIENT_ID", ""),
         tag_provider=os.getenv("TC_TAG_PROVIDER", "local").strip().lower(),
         metahub_host=os.getenv("TC_METAHUB", "localhost:8033"),
-        storage_root=os.getenv("TC_STORAGE_ROOT", "./storage"),
-        max_upload_mb=_int_env("TC_MAX_UPLOAD_MB", 25),
         frozen_statuses=os.getenv(
             "TC_FROZEN_STATUSES", "pending_review,published,archived"
         ),
