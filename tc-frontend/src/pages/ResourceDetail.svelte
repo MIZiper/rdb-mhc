@@ -61,18 +61,10 @@
             created_at: data.updated_at ? new Date(data.updated_at) : null,
             update_time: new Date(data.updated_at),
             tags: constructTagsById(data.tag_ids ?? [], cache),
-            data_type: data.data_type ?? null,
-            content: null,
             creator_name: data.creator_name,
             creator_sub: data.creator_sub,
             status: data.status,
             visibility: data.visibility || "public",
-            source_system: data.source_system ?? null,
-            source_id: data.source_id ?? null,
-            source_part: data.source_part ?? null,
-            source_url: data.source_url ?? null,
-            frozen: !!data.frozen,
-            source_item: !!data.source_item,
         };
     }
 

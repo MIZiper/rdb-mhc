@@ -24,5 +24,8 @@ rdb-frontend     ──depends on──▶  tc-frontend     (@mizip/tc, publisha
    - `rdb-backend` 是独立 uv workspace 成员/可安装应用，依赖 `miz-tc`，通过 `tc.app.create_app(extra_routers=..., startup_hooks=..., config_extra=...)` 组合。
    - `rdb-frontend` 是独立 pnpm workspace 应用，依赖 `@mizip/tc`，持有 processor 注册表、内容渲染器、query/aggregate 页面和文件/图片组件。
    - Core schema (`tc-backend/tc/db/schema.sql`) 与 RDB schema (`rdb-backend/rdb/schema.sql`) 分离；RDB 启动时先应用 core schema，再应用自己的 schema。
-3. **后续**：清理核心里遗留的通用 `content_type` 字段命名/语义，并让 TC 核心提供更明确的内容存储扩展接口，支持实例完全使用自己的分表。
+3. **已实现**：TC core 已移出 RDB 语义：
+   - core `nodes` 表只保留基础 item 字段，不再包含 `content_type`、`source_*`、`frozen`、`validate_key` 等字段。
+   - RDB 使用独立表 `rdb_contents`、`rdb_source_links` 存储类型内容、外部系统绑定和 `validate_key`，并拥有自己的扩展元数据/状态路由与前端列表/详情展示。
+   - `frozen` 状态配置、`SourceItem`、source candidates、push/frozen 校验都归 RDB 应用；dac_web/tpl 仍然通过 RDB 后端的 `/api/nodes/{id}/state` 等接口对接。
 4. **后续**：将 MetaHub 关系绑定与深度检索独立为可选联邦能力。

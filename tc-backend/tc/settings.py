@@ -41,9 +41,6 @@ class Settings:
     # MetaHub host (used only when tag_provider == "metahub")
     metahub_host: str
 
-    # Statuses that make a node immutable for pushes / source content writes.
-    frozen_statuses: str
-
     # Frontend (served as a static SPA when set)
     frontend_dist: Optional[str]
 
@@ -52,14 +49,6 @@ class Settings:
         if self.keycloak_url_public and self.keycloak_realm:
             return f"{self.keycloak_url_public.rstrip('/')}/realms/{self.keycloak_realm}"
         return ""
-
-    @property
-    def frozen_status_set(self) -> set[str]:
-        return {
-            item.strip()
-            for item in self.frozen_statuses.split(",")
-            if item.strip()
-        }
 
 
 def load_settings() -> Settings:
@@ -76,9 +65,6 @@ def load_settings() -> Settings:
         keycloak_client_id=os.getenv("KEYCLOAK_CLIENT_ID", ""),
         tag_provider=os.getenv("TC_TAG_PROVIDER", "local").strip().lower(),
         metahub_host=os.getenv("TC_METAHUB", "localhost:8033"),
-        frozen_statuses=os.getenv(
-            "TC_FROZEN_STATUSES", "pending_review,published,archived"
-        ),
         frontend_dist=os.getenv("FRONTEND_DIST") or None,
     )
 

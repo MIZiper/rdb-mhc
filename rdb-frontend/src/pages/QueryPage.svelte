@@ -13,7 +13,7 @@
     } from "@sveltestrap/sveltestrap";
     import { getContext, onMount } from "svelte";
     import { searchParams } from "sv-router";
-    import { ResourceItem } from "@mizip/tc";
+    import ResourceItem from "../components/ResourceItem.svelte";
     import { Pagination } from "@mizip/tc";
     import { TagsSelector } from "@mizip/tc";
     import type { ItemMeta, TagMeta } from "../types";

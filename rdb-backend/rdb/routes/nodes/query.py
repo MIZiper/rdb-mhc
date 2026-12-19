@@ -20,7 +20,12 @@ from tc.db.connection import get_db
 from rdb.models.query import AggregateRequest, NodeQuery
 from rdb.content_types.registry import get_descriptor
 from tc.services.nodes import load_tags_map
-from rdb.services.nodes import build_conditions
+from rdb.services.nodes import (
+    RDB_NODE_COLUMNS,
+    RDB_NODE_FROM,
+    build_conditions,
+    is_frozen,
+)
 
 router = APIRouter(prefix="/nodes")
 
@@ -53,7 +58,7 @@ async def _attach_meta(conn: Connection, rows) -> list[dict]:
 
     preview_keys: set[str] = set()
     for r in rows:
-        descriptor = get_descriptor(r["content_type"])
+        descriptor = get_descriptor(r["data_type"])
         if descriptor:
             preview_keys.update(descriptor.preview)
 
@@ -84,7 +89,7 @@ async def _attach_meta(conn: Connection, rows) -> list[dict]:
             "title": r["title"],
             "description": r["description"],
             "updated_at": r["updated_at"],
-            "data_type": r["content_type"],
+            "data_type": r.get("data_type"),
             "tag_ids": tags_map.get(r["id"], []),
             "creator_name": r["creator_name"],
             "creator_sub": r["creator_sub"],
@@ -94,6 +99,7 @@ async def _attach_meta(conn: Connection, rows) -> list[dict]:
             "source_id": r.get("source_id"),
             "source_part": r.get("source_part"),
             "source_url": r.get("source_url"),
+            "frozen": is_frozen(r.get("status")),
             "fields": fields_map.get(r["id"], {}),
         }
         for r in rows
@@ -124,10 +130,8 @@ async def query_nodes(
     limit_idx = add(body.page_size)
     offset_idx = add((body.page - 1) * body.page_size)
     rows = await conn.fetch(
-        f"""SELECT n.id, n.title, n.description, n.updated_at, n.content_type,
-                   n.creator_name, n.creator_sub, n.status, n.visibility,
-                   n.source_system, n.source_id, n.source_part, n.source_url
-            FROM nodes n{where_sql}
+        f"""SELECT {RDB_NODE_COLUMNS}
+            {RDB_NODE_FROM}{where_sql}
             ORDER BY n.updated_at DESC
             LIMIT ${limit_idx} OFFSET ${offset_idx}""",
         *args,
@@ -333,10 +337,9 @@ async def batch_node_data(
         return {"items": []}
 
     rows = await conn.fetch(
-        """SELECT id, title, description, content, content_type, updated_at,
-                  creator_name, creator_sub, status, visibility,
-                  source_system, source_id, source_part, source_url
-           FROM nodes WHERE id = ANY($1)""",
+        f"""SELECT {RDB_NODE_COLUMNS}, d.content
+            {RDB_NODE_FROM}
+            WHERE n.id = ANY($1)""",
         node_ids,
     )
 
@@ -362,8 +365,8 @@ async def batch_node_data(
                 "id": r["id"],
                 "title": r["title"],
                 "description": r["description"],
-                "content": r["content"],
-                "data_type": r["content_type"],
+                "content": r.get("content") or {},
+                "data_type": r.get("data_type"),
                 "updated_at": r["updated_at"],
                 "tag_ids": tags_map.get(r["id"], []),
                 "creator_name": r["creator_name"],

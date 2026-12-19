@@ -16,13 +16,11 @@ from tc.auth.permissions import can_see_node, check_status_transition
 from tc.auth.provider import get_current_user, get_optional_user
 from tc.db.connection import get_db
 from tc.models.node import NodeStateRead, NodeStatusUpdate
-from tc.services.nodes import is_frozen, is_source_item, load_tags_map
+from tc.services.nodes import load_tags_map
 
 router = APIRouter(prefix="/nodes")
 
-_STATE_COLUMNS = """id, title, description, content_type, status, updated_at,
-                    source_system, source_id, source_part, source_url,
-                    source_linked_at, source_linked_by"""
+_STATE_COLUMNS = """id, title, description, status, updated_at"""
 
 
 def _can_see_row(row, user: Optional[dict]) -> bool:
@@ -42,18 +40,9 @@ async def _state(conn: Connection, row) -> NodeStateRead:
         id=row["id"],
         title=row["title"],
         description=row["description"],
-        data_type=row.get("content_type"),
         status=row["status"],
         updated_at=row["updated_at"],
         tag_ids=tags_map.get(row["id"], []),
-        source_system=row.get("source_system"),
-        source_id=row.get("source_id"),
-        source_part=row.get("source_part"),
-        source_url=row.get("source_url"),
-        source_linked_at=row.get("source_linked_at"),
-        source_linked_by=row.get("source_linked_by"),
-        frozen=is_frozen(row.get("status")),
-        source_item=is_source_item(row.get("content_type")),
     )
 
 

@@ -15,18 +15,19 @@ from asyncpg.connection import Connection
 from tc.auth.permissions import can_see_node
 from tc.auth.provider import get_optional_user
 from tc.db.connection import get_db
-from tc.models.node import NodeContributionRead
+from rdb.models.node import NodeContributionRead
 
 router = APIRouter(prefix="/nodes")
 
 _SELECT = """
-    SELECT c.node_id, n.title AS node_title, n.content_type AS node_data_type,
+    SELECT c.node_id, n.title AS node_title, d.data_type AS node_data_type,
            n.status AS node_status, n.visibility, n.creator_sub,
            c.source_system, c.source_id, c.source_part, c.source_url,
            c.data_type AS contributed_type, c.mode, c.push_count,
            c.pushed_at, c.pushed_by
     FROM node_contributions c
     JOIN nodes n ON n.id = c.node_id
+    LEFT JOIN rdb_contents d ON d.node_id = c.node_id
 """
 
 

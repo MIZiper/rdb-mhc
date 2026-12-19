@@ -8,10 +8,8 @@
     } from "@sveltestrap/sveltestrap";
     import type { ItemMeta } from "../types";
     import {
-        sourceSystemLabel,
         statusColor,
         statusLabel,
-        typeColor,
         visibilityColor,
     } from "../lib/utils/ui";
     import TagChip from "./ui/TagChip.svelte";
@@ -25,19 +23,7 @@
     } = $props();
 </script>
 
-<Card class="position-relative shadow-sm {item.data_type ? 'ps-4' : ''} {className}">
-    {#if item.data_type}
-        <div
-            class="type-bar text-white"
-            style="background:{typeColor(item.data_type)}"
-            title={item.data_type}
-        >
-            <a class="type-text" href="/types/{encodeURI(item.data_type)}"
-                >{item.data_type}</a
-            >
-        </div>
-    {/if}
-
+<Card class="position-relative shadow-sm {className}">
     <CardBody class="pb-2">
         <div class="d-flex justify-content-between align-items-start gap-2">
             <div class="item-main">
@@ -75,11 +61,6 @@
                 <span>·</span>
             {/if}
             <span>{item.update_time.toLocaleDateString()}</span>
-            {#if item.source_url}
-                <a class="link-secondary text-decoration-none" href={item.source_url} target="_blank" rel="noreferrer">
-                    {sourceSystemLabel(item.source_system)}
-                </a>
-            {/if}
         </div>
     </CardFooter>
 </Card>
@@ -102,28 +83,5 @@
         line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
-    }
-    .type-bar {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        position: absolute;
-        left: 0;
-        top: 0;
-        bottom: 0;
-        width: 1.5rem;
-        overflow: hidden;
-        border-top-left-radius: var(--bs-border-radius);
-        border-bottom-left-radius: var(--bs-border-radius);
-    }
-    .type-text {
-        writing-mode: vertical-rl;
-        text-orientation: mixed;
-        transform: rotate(180deg);
-        font-weight: 600;
-        font-size: 12px;
-        white-space: nowrap;
-        color: inherit;
-        text-decoration: none;
     }
 </style>

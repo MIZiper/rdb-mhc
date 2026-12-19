@@ -4,7 +4,7 @@
     import { searchParams } from "sv-router";
     import { BaseProcessor, registry } from "../modules/registry";
     import { NewResource } from "@mizip/tc";
-    import type { ItemMeta } from "../types";
+    import type { ItemMeta as CoreItemMeta } from "@mizip/tc";
     import { authFetch, isAuthenticated } from "@mizip/tc";
 
     const router: any = getContext("router");
@@ -32,7 +32,7 @@
         }
     });
 
-    async function addResource(item: ItemMeta) {
+    async function addResource(item: CoreItemMeta) {
         if (!isAuthenticated()) {
             errorMsg = "Please login to create resources";
             return;

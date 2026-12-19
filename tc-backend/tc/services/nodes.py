@@ -13,24 +13,10 @@ from asyncpg.connection import Connection
 
 from tc.auth.permissions import ROLE_READ_ALL
 from tc.models.node import NodeMetaRead
-from tc.settings import settings
 
-# Type name reserved by the TC source-linking contract.
-SOURCE_ITEM_TYPE = "SourceItem.v00"
-
-# Column list used by every "meta" SELECT; row_to_meta expects this shape.
-NODE_META_COLUMNS = """n.id, n.title, n.description, n.updated_at, n.content_type,
-                       n.creator_name, n.creator_sub, n.status, n.visibility,
-                       n.source_system, n.source_id, n.source_part, n.source_url,
-                       n.source_linked_at, n.source_linked_by"""
-
-
-def is_frozen(status: Optional[str]) -> bool:
-    return bool(status and status in settings.frozen_status_set)
-
-
-def is_source_item(content_type: Optional[str]) -> bool:
-    return content_type == SOURCE_ITEM_TYPE
+# Column list used by every core "meta" SELECT; row_to_meta expects this shape.
+NODE_META_COLUMNS = """n.id, n.title, n.description, n.updated_at,
+                       n.creator_name, n.creator_sub, n.status, n.visibility"""
 
 
 def row_to_meta(row, tag_ids: Optional[list[int]] = None) -> NodeMetaRead:
@@ -40,19 +26,10 @@ def row_to_meta(row, tag_ids: Optional[list[int]] = None) -> NodeMetaRead:
         description=row["description"],
         updated_at=row["updated_at"],
         tag_ids=tag_ids or [],
-        data_type=row["content_type"],
         creator_name=row["creator_name"],
         creator_sub=row["creator_sub"],
         status=row["status"],
         visibility=row["visibility"],
-        source_system=row.get("source_system"),
-        source_id=row.get("source_id"),
-        source_part=row.get("source_part"),
-        source_url=row.get("source_url"),
-        source_linked_at=row.get("source_linked_at"),
-        source_linked_by=row.get("source_linked_by"),
-        frozen=is_frozen(row["status"]),
-        source_item=is_source_item(row["content_type"]),
     )
 
 

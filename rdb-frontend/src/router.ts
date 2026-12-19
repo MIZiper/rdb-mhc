@@ -1,10 +1,8 @@
 import { createRouter } from "sv-router";
-import {
-    MainPage,
-    MySpace,
-    TagAdmin,
-    TagSearchResult,
-} from "@mizip/tc";
+import { TagAdmin } from "@mizip/tc";
+import MainPage from "./pages/MainPage.svelte";
+import MySpace from "./pages/MySpace.svelte";
+import TagSearchResult from "./pages/TagSearchResult.svelte";
 import ResourceDetailPage from "./pages/ResourceDetail.svelte";
 import PushDialogSvelte from "./dev/PushDialog.svelte";
 import TypeProcPage from "./pages/TypeProcPage.svelte";

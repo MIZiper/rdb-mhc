@@ -76,9 +76,11 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    app.include_router(api_router, prefix="/api")
+    # Downstream routers are registered first so an application can override
+    # core item endpoints (for example RDB-enriched metadata/state responses).
     for router in routers:
         app.include_router(router, prefix="/api")
+    app.include_router(api_router, prefix="/api")
     _mount_frontend(app, dist)
     return app
 

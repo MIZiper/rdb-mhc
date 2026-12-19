@@ -1,9 +1,21 @@
-export type {
-    ItemMeta,
-    ItemDetail,
-    TagMeta,
-    TagCategory,
-} from "@mizip/tc";
+import type { ItemMeta as CoreItemMeta, TagMeta, TagCategory } from "@mizip/tc";
+
+export type { TagMeta, TagCategory };
+
+export interface ItemMeta extends CoreItemMeta {
+    data_type: string | null;
+    source_system?: string | null;
+    source_id?: string | null;
+    source_part?: string | null;
+    source_url?: string | null;
+    frozen?: boolean;
+    source_item?: boolean;
+    fields?: Record<string, unknown>;
+}
+
+export interface ItemDetail extends ItemMeta {
+    content: any;
+}
 
 export interface NodeContribution {
     node_id: string;

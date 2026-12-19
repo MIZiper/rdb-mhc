@@ -23,12 +23,8 @@
     import { fetchNodeContributions } from "../lib/api/nodes";
     import SourcePanel from "../components/SourcePanel.svelte";
     import ContributionsPanel from "../components/ContributionsPanel.svelte";
-    import {
-        statusColor,
-        statusLabel,
-        typeColor,
-        visibilityColor,
-    } from "@mizip/tc";
+    import { statusColor, statusLabel, visibilityColor } from "@mizip/tc";
+    import { typeColor } from "../lib/utils/ui";
     import { TagChip } from "@mizip/tc";
 
     let router: any = getContext("router");

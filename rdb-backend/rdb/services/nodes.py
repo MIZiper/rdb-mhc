@@ -8,11 +8,70 @@ from uuid import UUID
 from asyncpg.connection import Connection
 
 from rdb.content_types.descriptor import extract_field_rows
-from rdb.content_types.registry import get_descriptor
+from rdb.content_types.registry import get_descriptor, is_source_item
+from rdb.models.node import RdbNodeMetaRead, RdbNodeStateRead
 from rdb.models.query import QueryFilter
 from rdb.services.files import link_file_refs
+from rdb.settings import rdb_settings
 from tc.services.nodes import add_visibility
 from tc.services.tags import expand_tag_ids
+
+# Joined SELECT columns for RDB-enriched node metadata.
+RDB_NODE_COLUMNS = """n.id, n.title, n.description, n.created_at, n.updated_at,
+                      n.creator_name, n.creator_sub, n.status, n.visibility,
+                      d.data_type, s.source_system, s.source_id,
+                      s.source_part, s.source_url, s.source_linked_at,
+                      s.source_linked_by"""
+RDB_NODE_FROM = """FROM nodes n
+                   LEFT JOIN rdb_contents d ON d.node_id = n.id
+                   LEFT JOIN rdb_source_links s ON s.node_id = n.id"""
+
+
+def is_frozen(status: Optional[str]) -> bool:
+    return bool(status and status in rdb_settings.frozen_status_set)
+
+
+def row_to_rdb_meta(row, tag_ids: Optional[list[int]] = None) -> RdbNodeMetaRead:
+    return RdbNodeMetaRead(
+        id=row["id"],
+        title=row["title"],
+        description=row["description"],
+        updated_at=row["updated_at"],
+        tag_ids=tag_ids or [],
+        creator_name=row["creator_name"],
+        creator_sub=row["creator_sub"],
+        status=row["status"],
+        visibility=row["visibility"],
+        data_type=row.get("data_type"),
+        source_system=row.get("source_system"),
+        source_id=row.get("source_id"),
+        source_part=row.get("source_part"),
+        source_url=row.get("source_url"),
+        source_linked_at=row.get("source_linked_at"),
+        source_linked_by=row.get("source_linked_by"),
+        frozen=is_frozen(row.get("status")),
+        source_item=is_source_item(row.get("data_type")),
+    )
+
+
+def row_to_rdb_state(row, tag_ids: Optional[list[int]] = None) -> RdbNodeStateRead:
+    return RdbNodeStateRead(
+        id=row["id"],
+        title=row["title"],
+        description=row["description"],
+        status=row["status"],
+        updated_at=row["updated_at"],
+        tag_ids=tag_ids or [],
+        data_type=row.get("data_type"),
+        source_system=row.get("source_system"),
+        source_id=row.get("source_id"),
+        source_part=row.get("source_part"),
+        source_url=row.get("source_url"),
+        source_linked_at=row.get("source_linked_at"),
+        source_linked_by=row.get("source_linked_by"),
+        frozen=is_frozen(row.get("status")),
+        source_item=is_source_item(row.get("data_type")),
+    )
 
 
 def field_condition(f: QueryFilter, add: Callable[[Any], int]) -> str:
@@ -58,12 +117,14 @@ async def build_conditions(
 ) -> list[str]:
     conditions: list[str] = []
 
-    # No "WHERE"/"AND" prefix here: callers join these conditions themselves.
     visibility = add_visibility(user, add, prefix="")
     if visibility:
         conditions.append(visibility)
     if types:
-        conditions.append(f"n.content_type = ANY(${add(list(types))}::text[])")
+        conditions.append(
+            "EXISTS (SELECT 1 FROM rdb_contents d WHERE d.node_id=n.id "
+            f"AND d.data_type = ANY(${add(list(types))}::text[]))"
+        )
     if status:
         conditions.append(f"n.status = ${add(status)}")
     if tag_ids:
@@ -81,7 +142,7 @@ async def build_conditions(
         conditions.append(
             f"(n.search_vector @@ plainto_tsquery('english', ${text_idx}) "
             "OR EXISTS (SELECT 1 FROM node_fields nf WHERE nf.node_id=n.id "
-            f"AND nf.search_tsv @@ plainto_tsquery('english', ${text_idx}))"
+            f"AND nf.search_tsv @@ plainto_tsquery('english', ${text_idx})))"
         )
     return conditions
 
@@ -133,17 +194,27 @@ async def persist_content(
     content: Any,
     content_type: Optional[str],
 ) -> Any:
-    """Write content, relink files and rebuild the projection index."""
+    """Write RDB content, relink files and rebuild the projection index."""
     row = await conn.fetchrow(
-        """UPDATE nodes SET content=$1, content_type=$2, updated_at=NOW()
-           WHERE id=$3
-           RETURNING updated_at, title, description, creator_name, creator_sub,
-                     status, visibility, source_system, source_id, source_part,
-                     source_url, source_linked_at, source_linked_by""",
-        content,
-        content_type,
+        """UPDATE nodes SET updated_at=NOW()
+           WHERE id=$1
+           RETURNING id, title, description, created_at, updated_at,
+                     creator_name, creator_sub, status, visibility""",
         node_id,
     )
+    await conn.execute(
+        """INSERT INTO rdb_contents (node_id, data_type, content, updated_at)
+           VALUES ($1, $2, $3, NOW())
+           ON CONFLICT (node_id) DO UPDATE
+           SET data_type = EXCLUDED.data_type,
+               content = EXCLUDED.content,
+               updated_at = NOW()""",
+        node_id,
+        content_type,
+        content,
+    )
+    if row is None:
+        return None
     await link_file_refs(conn, node_id, content)
     await reindex_node_fields(conn, node_id, content, content_type)
     return row

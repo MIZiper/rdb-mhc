@@ -20,8 +20,7 @@ from tc.auth.provider import get_current_user
 from rdb.content_types.registry import get_descriptor, is_source_item
 from tc.db.connection import get_db
 from rdb.models.content import NodePushRequest
-from tc.services.nodes import is_frozen
-from rdb.services.nodes import persist_content
+from rdb.services.nodes import is_frozen, persist_content
 
 router = APIRouter(prefix="/nodes")
 
@@ -102,9 +101,12 @@ async def push_to_node(
 
     async with conn.transaction():
         node = await conn.fetchrow(
-            """SELECT id, creator_sub, status, content, content_type,
-                      source_system
-               FROM nodes WHERE id=$1 FOR UPDATE""",
+            """SELECT n.id, n.creator_sub, n.status,
+                      d.content, d.data_type, s.source_system
+               FROM nodes n
+               LEFT JOIN rdb_contents d ON d.node_id=n.id
+               LEFT JOIN rdb_source_links s ON s.node_id=n.id
+               WHERE n.id=$1 FOR UPDATE OF n""",
             node_id,
         )
         if node is None:
@@ -124,7 +126,7 @@ async def push_to_node(
             )
 
         payload_type = body.data_type or _embedded_type(body.content)
-        target_type = payload_type or node.get("content_type")
+        target_type = payload_type or node.get("data_type")
         if not target_type:
             raise HTTPException(
                 status_code=400,
@@ -145,7 +147,7 @@ async def push_to_node(
                 detail="data_type is required when pushing into a Source Item",
             )
 
-        current_type = node.get("content_type")
+        current_type = node.get("data_type")
         if (
             current_type
             and current_type != target_type
@@ -188,5 +190,11 @@ async def reset_validate_key(
     check_edit_node(user, existing.get("creator_sub"))
 
     new_key = _generate_validate_key()
-    await conn.execute("UPDATE nodes SET validate_key=$1 WHERE id=$2", new_key, node_id)
+    await conn.execute(
+        """INSERT INTO rdb_contents (node_id, validate_key)
+           VALUES ($1, $2)
+           ON CONFLICT (node_id) DO UPDATE SET validate_key = EXCLUDED.validate_key""",
+        node_id,
+        new_key,
+    )
     return {"validate_key": new_key}

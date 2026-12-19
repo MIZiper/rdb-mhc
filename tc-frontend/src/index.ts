@@ -42,8 +42,6 @@ export {
     chartColor,
     statusColor,
     statusLabel,
-    sourceSystemLabel,
-    typeColor,
     visibilityColor,
 } from "./lib/utils/ui";
 

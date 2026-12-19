@@ -45,9 +45,11 @@ and applies its own schema after the core schema.
 - `KEYCLOAK_URL` / `KEYCLOAK_URL_PUBLIC` / `KEYCLOAK_REALM` / `KEYCLOAK_CLIENT_ID` — Keycloak
   (`KEYCLOAK_URL_PUBLIC` is the browser-reachable URL used as the token issuer;
   local development uses realm `master` and client `miz`)
-- `TC_FROZEN_STATUSES` — comma-separated statuses that make nodes immutable for
-  external pushes (default: `pending_review,published,archived`)
 - `FRONTEND_DIST` — when set to a directory, serve it as the SPA at `/`
+
+External-source links, push/frozen state and typed content belong to downstream
+applications such as `../rdb-backend`; the TC core schema keeps only base item
+fields.
 
 The core schema is applied automatically on startup (`db/schema.sql`, idempotent).
 

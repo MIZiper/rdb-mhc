@@ -41,10 +41,8 @@ from tc.services.tags import expand_tag_ids
 router = APIRouter(prefix="/nodes")
 
 _SELECT = f"SELECT {NODE_META_COLUMNS} FROM nodes n"
-_RETURNING = """RETURNING id, title, description, updated_at, content_type,
-                creator_name, creator_sub, status, visibility,
-                source_system, source_id, source_part, source_url,
-                source_linked_at, source_linked_by"""
+_RETURNING = """RETURNING id, title, description, updated_at,
+                creator_name, creator_sub, status, visibility"""
 
 
 def _can_see_row(row, user: Optional[dict]) -> bool:
@@ -75,7 +73,7 @@ async def list_nodes(
         q_idx, limit_idx, offset_idx = base + 1, base + 2, base + 3
         sql = f"""
             SELECT
-                id, title, description, updated_at, n.content_type,
+                id, title, description, updated_at,
                 n.creator_name, n.creator_sub, n.status, n.visibility,
                 ts_headline('english', title, query,
                             'StartSel=<strong>, StopSel=</strong>') AS title_highlight,
@@ -96,7 +94,7 @@ async def list_nodes(
         limit_idx, offset_idx = base + 1, base + 2
         sql = f"""
             SELECT
-                id, title, description, updated_at, n.content_type,
+                id, title, description, updated_at,
                 n.creator_name, n.creator_sub, n.status, n.visibility,
                 NULL AS title_highlight, NULL AS relevance
             FROM nodes n
@@ -148,7 +146,7 @@ async def search_nodes_by_tags(
 
     query = f"""
         SELECT
-            n.id, n.title, n.description, n.updated_at, n.content_type,
+            n.id, n.title, n.description, n.updated_at,
             n.creator_name, n.creator_sub, n.status, n.visibility,
             COUNT(nt.tag_id) AS match_count,
             (
@@ -294,7 +292,6 @@ async def add_node(
         description=node.description,
         updated_at=row["updated_at"],
         tag_ids=node.tag_ids,
-        data_type=None,
         creator_name=user["name"],
         creator_sub=user["sub"],
         status="draft",

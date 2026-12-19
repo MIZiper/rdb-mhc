@@ -20,12 +20,16 @@ async def reindex_all(
     user: dict = Depends(require_role(ROLE_EDIT_ANY)),
 ):
     """Rebuild projection rows for every node, upcasting content if needed."""
-    rows = await conn.fetch("SELECT id, content, content_type FROM nodes")
+    rows = await conn.fetch(
+        """SELECT n.id, d.content, d.data_type
+           FROM nodes n
+           LEFT JOIN rdb_contents d ON d.node_id = n.id"""
+    )
     reindexed = 0
     migrated = 0
     for row in rows:
-        content = row["content"]
-        content_type = row["content_type"]
+        content = row.get("content") or {}
+        content_type = row.get("data_type")
         descriptor = get_descriptor(content_type)
         if descriptor and descriptor.upcast:
             upcast = descriptor.upcast(content)

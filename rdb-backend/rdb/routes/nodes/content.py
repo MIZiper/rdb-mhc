@@ -1,8 +1,4 @@
-"""Typed-content node operations.
-
-Create and edit the content of a node. Content is arbitrary JSON; the type
-descriptor decides how it is projected for search/aggregation.
-"""
+"""Typed-content node operations backed by RDB-owned tables."""
 
 from __future__ import annotations
 
@@ -21,27 +17,25 @@ from tc.auth.permissions import (
     require_role,
 )
 from tc.auth.provider import get_current_user, get_optional_user
-from rdb.content_types.registry import get_descriptor, is_source_item
 from tc.db.connection import get_db
-from tc.models import NodeMetaList, NodeMetaRead
+from tc.services.nodes import load_tags_map, visibility_clause
+from rdb.content_types.registry import get_descriptor, is_source_item
 from rdb.models.content import ContentPayload, NodeContentCreate, NodeContentRead
-from tc.services.nodes import (
-    NODE_META_COLUMNS,
-    is_frozen,
-    load_tags_map,
-    row_to_meta,
-    visibility_clause,
-)
+from rdb.models.node import RdbNodeMetaList, RdbNodeMetaRead
 from rdb.services.files import link_file_refs
 from rdb.services.nodes import (
+    RDB_NODE_COLUMNS,
+    RDB_NODE_FROM,
+    is_frozen,
     persist_content,
     reindex_node_fields,
+    row_to_rdb_meta,
 )
 
 router = APIRouter(prefix="/nodes")
 
 
-@router.get("/types/{data_type}", response_model=NodeMetaList)
+@router.get("/types/{data_type}", response_model=RdbNodeMetaList)
 async def list_nodes_by_type(
     data_type: str,
     conn: Connection = Depends(get_db),
@@ -55,27 +49,32 @@ async def list_nodes_by_type(
     type_idx, limit_idx, offset_idx = base + 1, base + 2, base + 3
 
     rows = await conn.fetch(
-        f"""SELECT {NODE_META_COLUMNS}, n.content
+        f"""SELECT {RDB_NODE_COLUMNS}
             FROM nodes n
-            WHERE content_type = ${type_idx} {v_clause}
-            ORDER BY updated_at DESC
+            LEFT JOIN rdb_contents d ON d.node_id = n.id
+            LEFT JOIN rdb_source_links s ON s.node_id = n.id
+            WHERE d.data_type = ${type_idx} {v_clause}
+            ORDER BY n.updated_at DESC
             LIMIT ${limit_idx} OFFSET ${offset_idx}""",
         *(v_args + [data_type, page_size, offset]),
     )
     total = await conn.fetchval(
-        f"SELECT COUNT(*) FROM nodes n WHERE content_type = ${type_idx} {v_clause}",
+        f"""SELECT COUNT(*)
+            FROM nodes n
+            JOIN rdb_contents d ON d.node_id = n.id
+            WHERE d.data_type = ${type_idx} {v_clause}""",
         *(v_args + [data_type]),
     )
 
     node_ids = [row["id"] for row in rows]
     tags_map = await load_tags_map(conn, node_ids)
-    return NodeMetaList(
-        items=[row_to_meta(row, tags_map.get(row["id"], [])) for row in rows],
+    return RdbNodeMetaList(
+        items=[row_to_rdb_meta(row, tags_map.get(row["id"], [])) for row in rows],
         total=total,
     )
 
 
-@router.post("/typed", response_model=NodeMetaRead)
+@router.post("/typed", response_model=RdbNodeMetaRead)
 async def add_node_with_content(
     node: NodeContentCreate,
     conn: Connection = Depends(get_db),
@@ -91,17 +90,22 @@ async def add_node_with_content(
         )
 
     row = await conn.fetchrow(
-        """INSERT INTO nodes (title, description, content, content_type,
-                              creator_sub, creator_name, status, visibility)
-           VALUES ($1, $2, $3, $4, $5, $6, 'draft', $7)
-           RETURNING id, updated_at""",
+        """INSERT INTO nodes (title, description, creator_sub, creator_name,
+                              status, visibility)
+           VALUES ($1, $2, $3, $4, 'draft', $5)
+           RETURNING id""",
         node.title,
         node.description,
-        node.content,
-        node.data_type,
         user["sub"],
         user["name"],
         node.visibility,
+    )
+    await conn.execute(
+        """INSERT INTO rdb_contents (node_id, data_type, content)
+           VALUES ($1, $2, $3)""",
+        row["id"],
+        node.data_type,
+        node.content,
     )
     for tag_id in node.tag_ids:
         await conn.execute(
@@ -112,19 +116,11 @@ async def add_node_with_content(
     await link_file_refs(conn, row["id"], node.content)
     await reindex_node_fields(conn, row["id"], node.content, node.data_type)
 
-    return NodeMetaRead(
-        id=row["id"],
-        title=node.title,
-        description=node.description,
-        updated_at=row["updated_at"],
-        tag_ids=node.tag_ids,
-        data_type=node.data_type,
-        creator_name=user["name"],
-        creator_sub=user["sub"],
-        status="draft",
-        visibility=node.visibility,
-        source_item=is_source_item(node.data_type),
+    full = await conn.fetchrow(
+        f"""SELECT {RDB_NODE_COLUMNS} {RDB_NODE_FROM} WHERE n.id=$1""",
+        row["id"],
     )
+    return row_to_rdb_meta(full, node.tag_ids)
 
 
 @router.get("/{node_id}/data", response_model=NodeContentRead)
@@ -134,12 +130,9 @@ async def get_node_data(
     user=Depends(get_optional_user),
 ):
     row = await conn.fetchrow(
-        """SELECT id, title, description, content, content_type,
-                  created_at, updated_at,
-                  creator_name, creator_sub, status, visibility,
-                  source_system, source_id, source_part, source_url,
-                  source_linked_at, source_linked_by
-           FROM nodes WHERE id=$1""",
+        f"""SELECT {RDB_NODE_COLUMNS}, d.content
+            {RDB_NODE_FROM}
+            WHERE n.id=$1""",
         node_id,
     )
     if row is None:
@@ -157,8 +150,8 @@ async def get_node_data(
         id=row["id"],
         title=row["title"],
         description=row["description"],
-        content=row["content"],
-        data_type=row["content_type"],
+        content=row.get("content") or {},
+        data_type=row.get("data_type"),
         created_at=row.get("created_at"),
         updated_at=row["updated_at"],
         tag_ids=tags_map.get(node_id, []),
@@ -173,7 +166,7 @@ async def get_node_data(
         source_linked_at=row.get("source_linked_at"),
         source_linked_by=row.get("source_linked_by"),
         frozen=is_frozen(row["status"]),
-        source_item=is_source_item(row.get("content_type")),
+        source_item=is_source_item(row.get("data_type")),
     )
 
 
@@ -185,9 +178,12 @@ async def patch_node_data(
     user: dict = Depends(get_current_user),
 ):
     row = await conn.fetchrow(
-        """SELECT content, content_type, creator_sub, source_system,
-                  status, created_at
-           FROM nodes WHERE id=$1""",
+        """SELECT n.creator_sub, n.status, n.created_at,
+                  d.content, d.data_type, s.source_system
+           FROM nodes n
+           LEFT JOIN rdb_contents d ON d.node_id=n.id
+           LEFT JOIN rdb_source_links s ON s.node_id=n.id
+           WHERE n.id=$1""",
         node_id,
     )
     if row is None:
@@ -196,31 +192,36 @@ async def patch_node_data(
     check_status_edit_allowed(user, row.get("status"))
     _check_source_content_edit(row, user)
 
-    merged = _deep_merge(row["content"] or {}, updates)
-    updated = await persist_content(conn, node_id, merged, row["content_type"])
+    merged = _deep_merge(row.get("content") or {}, updates)
+    await persist_content(conn, node_id, merged, row.get("data_type"))
 
+    full = await conn.fetchrow(
+        f"""SELECT {RDB_NODE_COLUMNS}, d.content {RDB_NODE_FROM}
+            WHERE n.id=$1""",
+        node_id,
+    )
     tags_map = await load_tags_map(conn, [node_id])
     return {
         "id": node_id,
-        "title": updated["title"],
-        "description": updated["description"],
-        "content": merged,
-        "data_type": row["content_type"],
-        "created_at": row.get("created_at"),
-        "updated_at": updated["updated_at"],
+        "title": full["title"],
+        "description": full["description"],
+        "content": full.get("content") or merged,
+        "data_type": full.get("data_type"),
+        "created_at": full.get("created_at"),
+        "updated_at": full["updated_at"],
         "tag_ids": tags_map.get(node_id, []),
-        "creator_name": updated["creator_name"],
-        "creator_sub": updated["creator_sub"],
-        "status": updated["status"],
-        "visibility": updated["visibility"],
-        "source_system": updated.get("source_system"),
-        "source_id": updated.get("source_id"),
-        "source_part": updated.get("source_part"),
-        "source_url": updated.get("source_url"),
-        "source_linked_at": updated.get("source_linked_at"),
-        "source_linked_by": updated.get("source_linked_by"),
-        "frozen": is_frozen(updated["status"]),
-        "source_item": is_source_item(row.get("content_type")),
+        "creator_name": full["creator_name"],
+        "creator_sub": full["creator_sub"],
+        "status": full["status"],
+        "visibility": full["visibility"],
+        "source_system": full.get("source_system"),
+        "source_id": full.get("source_id"),
+        "source_part": full.get("source_part"),
+        "source_url": full.get("source_url"),
+        "source_linked_at": full.get("source_linked_at"),
+        "source_linked_by": full.get("source_linked_by"),
+        "frozen": is_frozen(full["status"]),
+        "source_item": is_source_item(full.get("data_type")),
     }
 
 
@@ -232,8 +233,11 @@ async def ingest_node_data(
     user: dict = Depends(get_current_user),
 ):
     existing = await conn.fetchrow(
-        """SELECT id, creator_sub, source_system, status, created_at
-           FROM nodes WHERE id=$1""",
+        """SELECT n.id, n.creator_sub, n.status, n.created_at,
+                  s.source_system
+           FROM nodes n
+           LEFT JOIN rdb_source_links s ON s.node_id=n.id
+           WHERE n.id=$1""",
         node_id,
     )
     if existing is None:
@@ -243,39 +247,40 @@ async def ingest_node_data(
     _check_source_content_edit(existing, user)
 
     content_type = payload.data_type or _embedded_type(payload.content)
-    row = await persist_content(conn, node_id, payload.content, content_type)
+    await persist_content(conn, node_id, payload.content, content_type)
 
+    full = await conn.fetchrow(
+        f"""SELECT {RDB_NODE_COLUMNS}, d.content {RDB_NODE_FROM}
+            WHERE n.id=$1""",
+        node_id,
+    )
     tags_map = await load_tags_map(conn, [node_id])
     return NodeContentRead(
         id=node_id,
-        title=row["title"],
-        description=row["description"],
-        content=payload.content,
-        data_type=content_type,
-        created_at=existing.get("created_at"),
-        updated_at=row["updated_at"],
+        title=full["title"],
+        description=full["description"],
+        content=full.get("content") or payload.content,
+        data_type=full.get("data_type"),
+        created_at=full.get("created_at"),
+        updated_at=full["updated_at"],
         tag_ids=tags_map.get(node_id, []),
-        creator_name=row["creator_name"],
-        creator_sub=row["creator_sub"],
-        status=row["status"],
-        visibility=row["visibility"],
-        source_system=row.get("source_system"),
-        source_id=row.get("source_id"),
-        source_part=row.get("source_part"),
-        source_url=row.get("source_url"),
-        source_linked_at=row.get("source_linked_at"),
-        source_linked_by=row.get("source_linked_by"),
-        frozen=is_frozen(row["status"]),
-        source_item=is_source_item(content_type),
+        creator_name=full["creator_name"],
+        creator_sub=full["creator_sub"],
+        status=full["status"],
+        visibility=full["visibility"],
+        source_system=full.get("source_system"),
+        source_id=full.get("source_id"),
+        source_part=full.get("source_part"),
+        source_url=full.get("source_url"),
+        source_linked_at=full.get("source_linked_at"),
+        source_linked_by=full.get("source_linked_by"),
+        frozen=is_frozen(full["status"]),
+        source_item=is_source_item(full.get("data_type")),
     )
 
 
 def _check_source_content_edit(row, user: dict) -> None:
-    """Content of a source-linked node is owned by that source.
-
-    ``nodes:edit_any`` keeps an administrative repair path; everyone else
-    must use the push endpoint so provenance is recorded.
-    """
+    """Content of a source-linked node is owned by that source."""
     if row.get("source_system") and ROLE_EDIT_ANY not in user.get("roles", []):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

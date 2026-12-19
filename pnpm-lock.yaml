@@ -6,6 +6,7 @@ settings:
 
 overrides:
   '@mizip/metahub': workspace:*
+  '@mizip/tc': workspace:*
 
 importers:
 

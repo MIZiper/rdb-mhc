@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Badge, Card, CardBody, CardHeader } from "@sveltestrap/sveltestrap";
     import type { NodeContribution } from "../types";
-    import { sourceSystemLabel } from "@mizip/tc";
+    import { sourceSystemLabel } from "../lib/utils/ui";
 
     let { contributions }: { contributions: NodeContribution[] } = $props();
 

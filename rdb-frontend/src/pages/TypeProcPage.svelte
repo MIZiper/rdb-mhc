@@ -8,7 +8,7 @@
         Spinner,
         Button,
     } from "@sveltestrap/sveltestrap";
-    import { ResourceItem } from "@mizip/tc";
+    import ResourceItem from "../components/ResourceItem.svelte";
     import type { ItemMeta } from "../types";
     import { getContext } from "svelte";
     import { fetchTagsInfo, constructTagsById } from "@mizip/tc";

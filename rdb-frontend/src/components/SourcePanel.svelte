@@ -1,6 +1,6 @@
 <script lang="ts">
     import { Badge, Card, CardBody } from "@sveltestrap/sveltestrap";
-    import { sourceSystemLabel } from "@mizip/tc";
+    import { sourceSystemLabel } from "../lib/utils/ui";
 
     let {
         sourceSystem,
