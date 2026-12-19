@@ -26,7 +26,6 @@
         id: null,
         update_time: new Date(),
         tags: [],
-        data_type: "",
         creator_name: null,
         creator_sub: null,
         status: "draft",

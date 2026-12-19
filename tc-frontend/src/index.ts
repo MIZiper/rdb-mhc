@@ -7,6 +7,7 @@ export {
     isAuthenticated,
     authFetch,
     setAuthContext,
+    setDevAuth,
     getAuthContext,
     hasRole,
     hasAnyRole,

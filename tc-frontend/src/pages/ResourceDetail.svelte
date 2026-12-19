@@ -37,6 +37,8 @@
     let tagSelectorOpen = $state(false);
     let saving = $state(false);
     let statusSaving = $state(false);
+    let selectedStatus = $state("");
+    let statusError = $state("");
 
     const reviewStatuses = ["draft", "published", "archived"];
 
@@ -105,18 +107,23 @@
         }
     }
 
-    async function submitForReview() {
-        if (!item || statusSaving) return;
+    async function saveStatus(status: string) {
+        if (!item || !status || statusSaving) return;
         statusSaving = true;
-        error = "";
+        statusError = "";
         try {
-            await updateNodeState(item.id!, "pending_review");
+            await updateNodeState(item.id!, status);
+            selectedStatus = "";
             await load();
         } catch (e: any) {
-            error = e.message || "Failed to submit";
+            statusError = e.message || "Failed to update status";
         } finally {
             statusSaving = false;
         }
+    }
+
+    async function submitForReview() {
+        await saveStatus("pending_review");
     }
 
     function unselectTag(tag: TagMeta) {
@@ -192,14 +199,42 @@
                 {/if}
             </CardBody>
             {#if !editMode}
-                <div class="p-3 border-top d-flex gap-2">
+                <div class="p-3 border-top d-flex flex-wrap align-items-center gap-2">
                     {#if canEdit()}
                         <Button color="secondary" onclick={startEdit}>Edit</Button>
-                        {#if item.status === "draft"}
-                            <Button color="primary" disabled={statusSaving} onclick={submitForReview}>
-                                {statusSaving ? "Submitting..." : "Submit for review"}
-                            </Button>
+                    {/if}
+
+                    {#if hasRole("nodes:review") && item.status === "pending_review"}
+                        <Input
+                            type="select"
+                            class="w-auto"
+                            bind:value={selectedStatus}
+                            aria-label="Review status"
+                        >
+                            <option value="" disabled>Select new status...</option>
+                            {#each reviewStatuses as reviewStatus}
+                                <option value={reviewStatus}>{statusLabel(reviewStatus)}</option>
+                            {/each}
+                        </Input>
+                        <Button
+                            color="primary"
+                            disabled={statusSaving || !selectedStatus}
+                            onclick={() => saveStatus(selectedStatus)}
+                        >
+                            {statusSaving ? "Saving..." : "Update status"}
+                        </Button>
+                        {#if statusError}
+                            <span class="text-danger small">{statusError}</span>
                         {/if}
+                    {:else if item.status === "draft" && canEdit()}
+                        {#if statusError}
+                            <span class="text-danger small">{statusError}</span>
+                        {/if}
+                        <Button color="primary" disabled={statusSaving} onclick={submitForReview}>
+                            {statusSaving ? "Submitting..." : "Submit for review"}
+                        </Button>
+                    {:else if item.status === "pending_review"}
+                        <span class="text-secondary small">Waiting for review.</span>
                     {/if}
                 </div>
             {/if}

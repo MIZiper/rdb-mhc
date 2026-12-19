@@ -21,6 +21,13 @@ def _int_env(name: str, default: int) -> int:
         return default
 
 
+def _bool_env(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass(frozen=True)
 class Settings:
     # PostgreSQL
@@ -36,6 +43,12 @@ class Settings:
     keycloak_realm: str
     keycloak_client_id: str
 
+    # Local development auth (bypass Keycloak when enabled).
+    auth_disabled: bool
+    dev_user_sub: str
+    dev_user_name: str
+    dev_roles: str
+
     # Tag catalog provider: ``local`` or ``metahub``.
     tag_provider: str
     # MetaHub host (used only when tag_provider == "metahub")
@@ -50,6 +63,14 @@ class Settings:
             return f"{self.keycloak_url_public.rstrip('/')}/realms/{self.keycloak_realm}"
         return ""
 
+    @property
+    def dev_role_set(self) -> set[str]:
+        return {
+            item.strip()
+            for item in self.dev_roles.split(",")
+            if item.strip()
+        }
+
 
 def load_settings() -> Settings:
     keycloak_url = os.getenv("KEYCLOAK_URL", "")
@@ -63,6 +84,13 @@ def load_settings() -> Settings:
         keycloak_url_public=os.getenv("KEYCLOAK_URL_PUBLIC", "") or keycloak_url,
         keycloak_realm=os.getenv("KEYCLOAK_REALM", ""),
         keycloak_client_id=os.getenv("KEYCLOAK_CLIENT_ID", ""),
+        auth_disabled=_bool_env("TC_AUTH_DISABLED", False),
+        dev_user_sub=os.getenv("TC_DEV_USER_SUB", "dev"),
+        dev_user_name=os.getenv("TC_DEV_USER_NAME", "Developer"),
+        dev_roles=os.getenv(
+            "TC_DEV_ROLES",
+            "nodes:create,nodes:read_all,nodes:edit_any,nodes:review",
+        ),
         tag_provider=os.getenv("TC_TAG_PROVIDER", "local").strip().lower(),
         metahub_host=os.getenv("TC_METAHUB", "localhost:8033"),
         frontend_dist=os.getenv("FRONTEND_DIST") or None,

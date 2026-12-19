@@ -45,6 +45,10 @@ and applies its own schema after the core schema.
 - `KEYCLOAK_URL` / `KEYCLOAK_URL_PUBLIC` / `KEYCLOAK_REALM` / `KEYCLOAK_CLIENT_ID` — Keycloak
   (`KEYCLOAK_URL_PUBLIC` is the browser-reachable URL used as the token issuer;
   local development uses realm `master` and client `miz`)
+- `TC_AUTH_DISABLED=true` — local development auth bypass; uses the dev user
+  below instead of Keycloak. Frontends honor `/api/config.auth_disabled`.
+- `TC_DEV_USER_SUB` / `TC_DEV_USER_NAME` / `TC_DEV_ROLES` — dev identity and
+  comma-separated roles (default `nodes:create,nodes:read_all,nodes:edit_any,nodes:review`)
 - `FRONTEND_DIST` — when set to a directory, serve it as the SPA at `/`
 
 External-source links, push/frozen state and typed content belong to downstream

@@ -90,9 +90,19 @@ async def _decode_token(token: str) -> dict[str, Any]:
         )
 
 
+def _dev_user() -> dict:
+    return {
+        "sub": settings.dev_user_sub,
+        "name": settings.dev_user_name,
+        "roles": sorted(settings.dev_role_set),
+    }
+
+
 async def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> dict:
+    if settings.auth_disabled:
+        return _dev_user()
     if not is_configured():
         return {"sub": "", "name": "Anonymous", "roles": []}
     if credentials is None:
@@ -121,6 +131,8 @@ async def get_current_user(
 async def get_optional_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> Optional[dict]:
+    if settings.auth_disabled:
+        return _dev_user()
     if credentials is None:
         return None
     try:

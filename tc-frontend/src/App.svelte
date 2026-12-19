@@ -20,6 +20,7 @@
     login,
     logout,
     setAuthContext,
+    setDevAuth,
     type KeycloakConfig,
     type AuthState,
   } from "./lib/auth";
@@ -37,6 +38,20 @@
 
   onMount(async () => {
     const config = await fetch("/api/config").then(r => r.json());
+    if (config.auth_disabled) {
+      const state: AuthState = {
+        authenticated: true,
+        user: {
+          sub: config.user_sub || "dev",
+          name: config.user_name || "Developer",
+        },
+        token: null,
+        roles: config.user_roles ?? [],
+      };
+      setDevAuth(state);
+      auth = state;
+      return;
+    }
     kcConfig = { url: config.kc_url, realm: config.kc_realm, clientId: config.kc_client_id };
     auth = await checkAuth(kcConfig);
   });

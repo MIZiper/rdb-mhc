@@ -4,6 +4,7 @@ import { getContext, setContext } from "svelte";
 let _keycloak: Keycloak | null = null;
 let _initialized = false;
 let _roles: string[] = [];
+let _devState: AuthState | null = null;
 let _authResolve: ((state: AuthState) => void) | null = null;
 export const authReady: Promise<AuthState> = new Promise((resolve) => {
     _authResolve = resolve;
@@ -20,6 +21,13 @@ export interface AuthState {
     user: { sub: string; name: string } | null;
     token: string | null;
     roles: string[];
+}
+
+export function setDevAuth(state: AuthState): void {
+    _devState = state;
+    _roles = [...state.roles];
+    _initialized = true;
+    _authResolve?.(state);
 }
 
 export function initKeycloak(config?: KeycloakConfig): Keycloak {
@@ -83,6 +91,7 @@ export async function logout(config: KeycloakConfig): Promise<void> {
 }
 
 export async function getToken(): Promise<string | null> {
+    if (_devState) return null;
     if (!_initialized) {
         await authReady;
     }
@@ -96,6 +105,7 @@ export async function getToken(): Promise<string | null> {
 }
 
 export function getAuthState(): AuthState {
+    if (_devState) return _devState;
     const kc = _keycloak;
     if (!kc || !kc.authenticated) {
         return { authenticated: false, user: null, token: null, roles: [] };
@@ -120,19 +130,19 @@ export function isAuthInitialized(): boolean {
 }
 
 export function isAuthenticated(): boolean {
-    return _keycloak?.authenticated ?? false;
+    return _devState?.authenticated ?? (_keycloak?.authenticated ?? false);
 }
 
 export function hasRole(role: string): boolean {
-    return _roles.includes(role);
+    return getAuthState().roles.includes(role);
 }
 
 export function hasAnyRole(...roles: string[]): boolean {
-    return roles.some((r) => _roles.includes(r));
+    return roles.some((role) => getAuthState().roles.includes(role));
 }
 
 export function getRoles(): string[] {
-    return _roles;
+    return getAuthState().roles;
 }
 
 export function authFetch(

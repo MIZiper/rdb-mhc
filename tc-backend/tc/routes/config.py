@@ -17,6 +17,7 @@ async def get_config(request: Request, user=Depends(get_optional_user)):
         "kc_url": settings.keycloak_url_public,
         "kc_realm": settings.keycloak_realm,
         "kc_client_id": settings.keycloak_client_id,
+        "auth_disabled": settings.auth_disabled,
         "tags": {
             "mode": current_provider(),
             "hierarchy": True,
