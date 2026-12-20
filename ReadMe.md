@@ -84,7 +84,9 @@ selectable tags marked `exposed`, and can refresh from the tag admin page.
 MetaHub deep search computes tag/binding relations only (`POST /api/search/deep`
 returns matched tags, related tags and bound node refs; it does not fetch item
 metadata). TC/RDB consume those relations through `POST /api/nodes/deep-search`
-and load/display their own visible items; tag search pages use this endpoint.
+and load/display their own visible items. Tag search pages default to local
+`/api/nodes/by-tags` matching; the "Deep Search" button triggers the MetaHub
+relation-based deep search on demand.
 Binding descriptions and node tags are cached from the client instance
 (`GET /api/nodes/{id}/display`), can be refreshed manually, and link directly to
 the TC node page via the client's `ui_url`. TC/RDB resource tag chips link
