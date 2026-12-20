@@ -1,6 +1,6 @@
 {
   "name": "@mizip/rdb",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "RDB application frontend built on @mizip/tc.",
   "type": "module",
@@ -19,7 +19,7 @@
     "vite": "^6.3.1"
   },
   "dependencies": {
-    "@mizip/tc": "^0.0.2",
+    "@mizip/tc": "^0.1.0",
     "@sveltestrap/sveltestrap": "^7.1.0",
     "keycloak-js": "^26.2.2",
     "sv-router": "^0.12.0"

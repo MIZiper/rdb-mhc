@@ -305,7 +305,7 @@ wheels = [
 
 [[package]]
 name = "miz-metahub"
-version = "0.0.2"
+version = "0.1.0"
 source = { editable = "mh-backend" }
 dependencies = [
     { name = "asyncpg" },
@@ -328,7 +328,7 @@ requires-dist = [
 
 [[package]]
 name = "miz-mhc"
-version = "0.0.2.dev0"
+version = "0.1.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -343,7 +343,7 @@ dev = [{ name = "pytest", specifier = ">=9.0.3" }]
 
 [[package]]
 name = "miz-rdb"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "rdb-backend" }
 dependencies = [
     { name = "asyncpg" },
@@ -370,7 +370,7 @@ requires-dist = [
 
 [[package]]
 name = "miz-tc"
-version = "0.0.2"
+version = "0.1.0"
 source = { editable = "tc-backend" }
 dependencies = [
     { name = "asyncpg" },

@@ -1,6 +1,6 @@
 [project]
 name = "miz-rdb"
-version = "0.0.1"
+version = "0.1.0"
 description = "RDB application built on TemplateClient core."
 readme = "README.md"
 requires-python = ">=3.12"

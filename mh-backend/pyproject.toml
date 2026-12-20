@@ -1,6 +1,6 @@
 [project]
 name = "miz-metahub"
-version = "0.0.2"
+version = "0.1.0"
 description = "MetaHub tag catalog service"
 readme = "README.md"
 requires-python = ">=3.12"

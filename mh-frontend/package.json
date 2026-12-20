@@ -1,6 +1,6 @@
 {
   "name": "@mizip/metahub",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "description": "MetaHub tag catalog service frontend",
   "keywords": [
     "metahub",
