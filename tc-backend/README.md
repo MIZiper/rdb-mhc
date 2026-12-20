@@ -90,6 +90,10 @@ python -m venv /tmp/tc-wheel
   into local tables.
 - `TC_METAHUB` — MetaHub service host (default: `localhost:8033`, used only
   when `TC_TAG_PROVIDER=metahub`)
+- `TC_METAHUB_CLIENT` — optional MetaHub client key; when set, only that
+  client's categories/tags are mirrored
+- `TC_METAHUB_TOKEN` — optional bearer token (`METAHUB_SYNC_TOKEN` on the
+  MetaHub side) used to read `GET /api/tags/snapshot` when auth is enabled
 - `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_HOST` / `POSTGRES_PORT`
 - `KEYCLOAK_URL` / `KEYCLOAK_URL_PUBLIC` / `KEYCLOAK_REALM` / `KEYCLOAK_CLIENT_ID` — Keycloak
   (`KEYCLOAK_URL_PUBLIC` is the browser-reachable URL used as the token issuer;
@@ -120,11 +124,23 @@ tag filtering and parent-tag expansion do not call MetaHub at runtime:
   configured; rejected for external providers)
 
 `tag_catalog.external_ref` is the provider-owned stable reference; names,
-categories and parent links may change without rewriting `node_tags`.
+categories and parent links may change without rewriting `node_tags`. Sync
+matches rows by `(provider_id, external_ref)` rather than provider numeric ids,
+so external refs such as `metahub:tag:<uuid>` coexist safely with local tags.
 Switch to MetaHub with `TC_TAG_PROVIDER=metahub`; startup and
 `POST /api/admin/tags/sync` refresh the local mirror from
-`GET /api/tags/snapshot`. If MetaHub is offline, the last mirror stays usable
-for display and direct tag filtering.
+`GET /api/tags/snapshot`. The mirror keeps hidden tags for historical name
+resolution, while `/api/tags/with-parent?exposed_only=true` and the tag
+selector only offer `exposed=true` tags. `POST /api/nodes/by-tag-refs` resolves
+stable provider refs to local tags and applies normal visibility checks.
+`POST /api/nodes/deep-search` asks MetaHub `POST /api/search/deep` for
+matched/related tags and bound node refs (forwarding the caller's
+`Authorization`), then loads visible local items and marks each item as
+`direct`, `related` or `bound`. Downstream applications can override this route
+to add their own metadata (RDB does this). If MetaHub is offline or the local
+provider is used, deep search falls back to local descendant expansion and
+direct matches. The last mirror stays usable for display and direct tag
+filtering.
 
 ## Standalone core development
 

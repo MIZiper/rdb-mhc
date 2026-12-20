@@ -84,6 +84,12 @@ jobs:
         run: pnpm --filter @mizip/rdb check
       - name: Build @mizip/rdb
         run: pnpm --filter @mizip/rdb build
+      - name: Check @mizip/metahub
+        run: pnpm --filter @mizip/metahub check
+      - name: Build @mizip/metahub library
+        run: pnpm --filter @mizip/metahub build:svelte
+      - name: Build @mizip/metahub app
+        run: pnpm --filter @mizip/metahub build
       - name: Pack @mizip/tc
         run: |
           pnpm --filter @mizip/tc pack --pack-destination /tmp/tc-pack

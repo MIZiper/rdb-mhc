@@ -1,404 +1,430 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import {
+        Badge,
         Button,
         Card,
         CardBody,
-        CardHeader,
-        CardTitle,
-        CardSubtitle,
-        Col,
         Container,
         FormGroup,
         Input,
         Label,
-        ListGroup,
-        ListGroupItem,
         Modal,
         ModalBody,
         ModalFooter,
         ModalHeader,
-        Row,
         Spinner,
-        Badge,
+        Table,
     } from "@sveltestrap/sveltestrap";
-    import type {
-        NodeRegistration,
-        NodeRegistrationList,
-        Client,
-        Category,
-        TagMeta,
-        TagDescendant,
-    } from "../schema";
-    import { onMount } from "svelte";
+    import {
+        createBinding,
+        deleteBinding,
+        getBindings,
+        getCategories,
+        getClients,
+        getTags,
+        updateBinding,
+    } from "../lib/api";
+    import { auth } from "../lib/auth.svelte";
+    import TagChecklist from "../lib/TagChecklist.svelte";
+    import type { Binding, Category, Client, Tag } from "../lib/types";
 
-    let registrations: NodeRegistration[] = $state([]);
+    let bindings: Binding[] = $state([]);
     let clients: Client[] = $state([]);
     let categories: Category[] = $state([]);
-    let total: number = $state(0);
-    let loading: boolean = $state(true);
+    let tags: Tag[] = $state([]);
+    let loading = $state(true);
+    let error = $state("");
+    let message = $state("");
     let filterClientId: number | null = $state(null);
-    let tagNames: Record<number, string> = $state({});
+    let filterTagId: number | null = $state(null);
 
-    let isModalOpen: boolean = $state(false);
-    let editReg: NodeRegistration | null = $state(null);
+    let modalOpen = $state(false);
+    let editing: Binding | null = $state(null);
+    let formClientId: number | null = $state(null);
+    let formTagId: number | null = $state(null);
+    let formNodeId = $state("");
+    let formNodeTagIds: number[] = $state([]);
+    let formDescription = $state("");
+    let formLink = $state("");
+    let modalError = $state("");
+    let saving = $state(false);
 
-    let newClientId: number = $state(0);
-    let newNodeId: string = $state("");
-    let newDescription: string = $state("");
-    let newLink: string = $state("");
-    let newNodeTagIds: string = $state("");
-    let selectedTagId: number | null = $state(null);
+    const tagById = $derived(
+        Object.fromEntries(tags.map((tag) => [tag.id, tag])) as Record<
+            number,
+            Tag
+        >,
+    );
+    const clientById = $derived(
+        Object.fromEntries(clients.map((client) => [client.id, client])) as Record<
+            number,
+            Client
+        >,
+    );
+    const clientCategoryIds = $derived(
+        formClientId == null
+            ? null
+            : new Set(
+                  categories
+                      .filter((category) => category.client_id === formClientId)
+                      .map((category) => category.id),
+              ),
+    );
+    const formCategories = $derived(
+        formClientId == null
+            ? categories
+            : categories.filter((category) => category.client_id === formClientId),
+    );
+    const formTags = $derived(
+        formClientId == null
+            ? tags
+            : tags.filter((tag) => clientCategoryIds?.has(tag.category_id)),
+    );
+    const tagOptions = $derived(
+        formClientId == null
+            ? tags
+            : tags.filter((tag) => clientCategoryIds?.has(tag.category_id)),
+    );
 
-    let availableTags: TagMeta[] = $state([]);
-    let allCategories: Category[] = $state([]);
+    function tagName(id: number): string {
+        return tagById[id]?.name ?? `#${id}`;
+    }
 
-    async function fetchRegistrations() {
+    async function load() {
         loading = true;
-        let url = "/api/nodes/";
-        if (filterClientId) {
-            url += `?client_id=${filterClientId}`;
-        }
-        const res = await fetch(url);
-        if (res.ok) {
-            const data: NodeRegistrationList = await res.json();
-            registrations = data.items;
-            total = data.total;
-            await fetchAllTagNames(data.items);
-        }
-        loading = false;
-    }
-
-    async function fetchAllTagNames(items: NodeRegistration[]) {
-        const allTagIds = new Set<number>();
-        for (const item of items) {
-            allTagIds.add(item.tag_id);
-            for (const tid of item.node_tag_ids) {
-                allTagIds.add(tid);
-            }
-        }
-        if (allTagIds.size > 0) {
-            const res = await fetch("/api/tags/resolve", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify([...allTagIds]),
-            });
-            if (res.ok) {
-                const data = await res.json();
-                for (const t of data) {
-                    tagNames[t.id] = t.name;
-                }
-                tagNames = tagNames;
-            }
+        error = "";
+        try {
+            const [bindingData, clientRows, categoryRows, tagRows] =
+                await Promise.all([
+                    getBindings({
+                        client_id: filterClientId ?? undefined,
+                        tag_id: filterTagId ?? undefined,
+                    }),
+                    getClients(),
+                    getCategories(),
+                    getTags(),
+                ]);
+            bindings = bindingData.items;
+            clients = clientRows;
+            categories = categoryRows;
+            tags = tagRows;
+        } catch (e: any) {
+            error = e.message || "Failed to load bindings";
+        } finally {
+            loading = false;
         }
     }
 
-    async function fetchClients() {
-        const res = await fetch("/api/clients");
-        if (res.ok) {
-            clients = await res.json();
-        }
+    function openCreate() {
+        editing = null;
+        formClientId = clients[0]?.id ?? null;
+        formTagId = null;
+        formNodeId = "";
+        formNodeTagIds = [];
+        formDescription = "";
+        formLink = "";
+        modalError = "";
+        modalOpen = true;
     }
 
-    async function fetchCategories() {
-        const res = await fetch("/api/clients/all/categories");
-        if (res.ok) {
-            allCategories = await res.json();
-        }
-    }
-
-    async function fetchTagsForCategory(categoryId: number) {
-        const res = await fetch(
-            `/api/tags/with-parent?category_id=${categoryId}`,
-        );
-        if (res.ok) {
-            availableTags = await res.json();
-        }
-    }
-
-    function openRegisterModal() {
-        isModalOpen = true;
-        editReg = null;
-        newClientId = clients[0]?.id || 0;
-        newNodeId = "";
-        newDescription = "";
-        newLink = "";
-        newNodeTagIds = "";
-        selectedTagId = null;
-    }
-
-    function openEditModal(reg: NodeRegistration) {
-        isModalOpen = true;
-        editReg = reg;
-        newClientId = reg.client_id;
-        newNodeId = reg.client_node_id;
-        newDescription = (reg.params?.description as string) || "";
-        newLink = (reg.params?.link as string) || "";
-        newNodeTagIds = reg.node_tag_ids.join(",");
-        selectedTagId = reg.tag_id;
+    function openEdit(binding: Binding) {
+        editing = binding;
+        formClientId = binding.client_id;
+        formTagId = binding.tag_id;
+        formNodeId = binding.client_node_id;
+        formNodeTagIds = [...binding.node_tag_ids];
+        formDescription = binding.description ?? "";
+        formLink = binding.link ?? "";
+        modalError = "";
+        modalOpen = true;
     }
 
     function closeModal() {
-        isModalOpen = false;
-        editReg = null;
+        modalOpen = false;
+        modalError = "";
     }
 
-    async function handleSubmit() {
-        if (!selectedTagId) return;
-
-        const body = {
-            tag_id: selectedTagId,
-            client_id: newClientId,
-            client_node_id: newNodeId,
-            node_tag_ids: newNodeTagIds
-                ? newNodeTagIds.split(",").map((s) => parseInt(s.trim()))
-                : [],
-            description: newDescription || null,
-            link: newLink || null,
-        };
-
-        if (editReg) {
-            const res = await fetch(`/api/nodes/${editReg.tag_id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-            });
-            if (res.ok) {
-                closeModal();
-                fetchRegistrations();
-            } else {
-                alert("Failed to update registration");
-            }
-        } else {
-            const res = await fetch("/api/nodes/", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-            });
-            if (res.ok) {
-                closeModal();
-                fetchRegistrations();
-            } else {
-                const err = await res.json().catch(() => ({}));
-                alert(
-                    (err.detail as string) ||
-                        "Failed to create registration. A node may already be registered for this tag.",
-                );
-            }
-        }
-    }
-
-    async function handleDelete(tagId: number) {
-        if (!confirm("Are you sure you want to delete this node registration?"))
+    async function save() {
+        if (formClientId == null || formTagId == null) {
+            modalError = "Client and tag are required";
             return;
-        const res = await fetch(`/api/nodes/${tagId}`, { method: "DELETE" });
-        if (res.ok) {
-            fetchRegistrations();
-        } else {
-            alert("Failed to delete node registration.");
+        }
+        if (!formNodeId.trim()) {
+            modalError = "Node UUID is required";
+            return;
+        }
+        saving = true;
+        modalError = "";
+        try {
+            const payload = {
+                tag_id: formTagId,
+                client_id: formClientId,
+                client_node_id: formNodeId.trim(),
+                node_tag_ids: formNodeTagIds,
+                description: formDescription.trim() || null,
+                link: formLink.trim() || null,
+            };
+            if (editing) {
+                await updateBinding(editing.id, payload);
+                message = "Updated binding";
+            } else {
+                await createBinding(payload);
+                message = "Created binding";
+            }
+            closeModal();
+            await load();
+        } catch (e: any) {
+            modalError = e.message || "Failed to save binding";
+        } finally {
+            saving = false;
         }
     }
 
-    $effect(() => {
-        fetchRegistrations();
-    });
+    async function remove(binding: Binding) {
+        if (!window.confirm("Delete this binding?")) return;
+        error = "";
+        message = "";
+        try {
+            await deleteBinding(binding.id);
+            message = "Deleted binding";
+            await load();
+        } catch (e: any) {
+            error = e.message || "Failed to delete binding";
+        }
+    }
 
-    onMount(() => {
-        fetchClients();
-        fetchCategories();
-    });
+    onMount(load);
 </script>
 
-<Container fluid class="mt-2">
-    <Row class="mb-3 align-items-center">
-        <Col>
-            <h4>Registered Nodes ({total})</h4>
-        </Col>
-        <Col class="text-end">
-            <FormGroup class="d-inline-block me-2">
-                <Input
-                    type="select"
-                    onchange={(e) => {
-                        filterClientId = Number(e.currentTarget.value) || null;
-                        fetchRegistrations();
-                    }}
-                >
-                    <option value="">All Clients</option>
-                    {#each clients as client}
-                        <option value={client.id}>{client.name}</option>
-                    {/each}
-                </Input>
-            </FormGroup>
-            <Button color="primary" onclick={openRegisterModal}>
-                Register Node
-            </Button>
-        </Col>
-    </Row>
+<Container fluid class="py-3">
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+        <div>
+            <h4 class="mb-0">Bindings</h4>
+            <p class="text-muted small mb-0">
+                Tags linked to concrete downstream nodes.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <select
+                class="form-select form-select-sm w-auto"
+                aria-label="Filter by client"
+                bind:value={filterClientId}
+                onchange={() => load()}
+            >
+                <option value={null}>All clients</option>
+                {#each clients as client (client.id)}
+                    <option value={client.id}>{client.name}</option>
+                {/each}
+            </select>
+            <select
+                class="form-select form-select-sm w-auto"
+                aria-label="Filter by tag"
+                bind:value={filterTagId}
+                onchange={() => load()}
+            >
+                <option value={null}>All tags</option>
+                {#each tags as tag (tag.id)}
+                    <option value={tag.id}>{tag.name}</option>
+                {/each}
+            </select>
+            {#if auth.canEdit}
+                <Button color="primary" onclick={openCreate}>
+                    Add Binding
+                </Button>
+            {/if}
+        </div>
+    </div>
+
+    {#if error}
+        <div class="alert alert-danger">{error}</div>
+    {/if}
+    {#if message}
+        <div class="alert alert-success">{message}</div>
+    {/if}
 
     {#if loading}
-        <div class="text-center py-5">
-            <Spinner />
-        </div>
-    {:else if registrations.length === 0}
-        <p class="text-muted">No registered nodes found.</p>
+        <div class="text-center py-5"><Spinner /></div>
+    {:else if bindings.length === 0}
+        <Card>
+            <CardBody class="text-muted">No bindings found.</CardBody>
+        </Card>
     {:else}
-        <Row>
-            {#each registrations as reg}
-                <Col md="6" lg="4" class="mb-3">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>
-                                Tag:
-                                {tagNames[reg.tag_id] || `#${reg.tag_id}`}
-                            </CardTitle>
-                            <CardSubtitle>
-                                {clients.find((c) => c.id === reg.client_id)
-                                    ?.name || `Client #${reg.client_id}`}
-                            </CardSubtitle>
-                        </CardHeader>
-                        <CardBody>
-                            <div class="mb-1">
-                                <strong>Node:
-                                </strong>{reg.client_node_id.substring(0, 8)}...
-                            </div>
-                            {#if reg.params?.description}
-                                <div class="mb-1">
-                                    <strong>Description:
-                                    </strong>{reg.params.description}
-                                </div>
-                            {/if}
-                            {#if reg.params?.link}
-                                <div class="mb-1">
-                                    <strong>Link:
-                                    </strong><a
-                                        href={reg.params.link}
-                                        target="_blank"
-                                        >{reg.params.link}</a
+        <Card>
+            <Table responsive hover class="align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Tag</th>
+                        <th>Client</th>
+                        <th>Node UUID</th>
+                        <th>Node tags</th>
+                        <th>Description</th>
+                        <th>Link</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each bindings as binding (binding.id)}
+                        <tr>
+                            <td class="fw-semibold">
+                                {tagName(binding.tag_id)}
+                            </td>
+                            <td>
+                                {clientById[binding.client_id]?.name ??
+                                    `#${binding.client_id}`}
+                            </td>
+                            <td>
+                                <code title={binding.client_node_id}>
+                                    {binding.client_node_id.slice(0, 8)}...
+                                </code>
+                            </td>
+                            <td>
+                                {#each binding.node_tag_ids as tagId (tagId)}
+                                    <Badge
+                                        color="light"
+                                        class="border text-dark me-1"
                                     >
-                                </div>
-                            {/if}
-                            {#if reg.client_id && clients.find((c) => c.id === reg.client_id)?.host}
-                                <div class="mb-1">
-                                    <strong>TC Host:
-                                    </strong>{clients.find((c) => c.id === reg.client_id)?.host}
-                                </div>
-                            {/if}
-                            <div class="mt-2">
-                                <strong>Bound Tags: </strong>
-                                {#each reg.node_tag_ids as tid}
-                                    <Badge class="me-1"
-                                        >{tagNames[tid] || `#${tid}`}</Badge
-                                    >
+                                        {tagName(tagId)}
+                                    </Badge>
                                 {/each}
-                                {#if reg.node_tag_ids.length === 0}
-                                    <span class="text-muted">None</span>
+                                {#if binding.node_tag_ids.length === 0}
+                                    <span class="text-muted small">None</span>
                                 {/if}
-                            </div>
-                        </CardBody>
-                        <div class="card-footer d-flex justify-content-end gap-2">
-                            <Button
-                                color="info"
-                                size="sm"
-                                onclick={() => openEditModal(reg)}
-                            >
-                                Edit
-                            </Button>
-                            <Button
-                                color="danger"
-                                size="sm"
-                                onclick={() => handleDelete(reg.tag_id)}
-                            >
-                                Delete
-                            </Button>
-                        </div>
-                    </Card>
-                </Col>
-            {/each}
-        </Row>
+                            </td>
+                            <td>{binding.description || "—"}</td>
+                            <td>
+                                {#if binding.link}
+                                    <a
+                                        href={binding.link}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        Open
+                                    </a>
+                                {:else}
+                                    <span class="text-muted">—</span>
+                                {/if}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                {#if auth.canEdit}
+                                    <Button
+                                        size="sm"
+                                        color="secondary"
+                                        onclick={() => openEdit(binding)}
+                                    >
+                                        Edit
+                                    </Button>
+                                {/if}
+                                {#if auth.canAdmin}
+                                    <Button
+                                        size="sm"
+                                        color="danger"
+                                        class="ms-1"
+                                        onclick={() => remove(binding)}
+                                    >
+                                        Delete
+                                    </Button>
+                                {/if}
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </Table>
+        </Card>
     {/if}
 </Container>
 
-<Modal isOpen={isModalOpen} toggle={closeModal}>
+<Modal isOpen={modalOpen} toggle={closeModal} size="lg">
     <ModalHeader>
-        {editReg ? "Edit Node Registration" : "Register Node"}
+        {editing ? "Edit Binding" : "Add Binding"}
     </ModalHeader>
     <ModalBody>
+        {#if modalError}
+            <div class="alert alert-danger">{modalError}</div>
+        {/if}
         <FormGroup>
-            <Label>Client</Label>
+            <Label for="binding-client">Client</Label>
             <Input
+                id="binding-client"
                 type="select"
-                bind:value={newClientId}
-                onchange={(e) => {
-                    newClientId = Number(e.currentTarget.value);
+                bind:value={formClientId}
+                disabled={saving}
+                onchange={() => {
+                    if (
+                        formTagId != null &&
+                        !formTags.some((tag) => tag.id === formTagId)
+                    ) {
+                        formTagId = null;
+                    }
+                    formNodeTagIds = formNodeTagIds.filter((id) =>
+                        formTags.some((tag) => tag.id === id),
+                    );
                 }}
             >
-                {#each clients as client}
+                {#each clients as client (client.id)}
                     <option value={client.id}>{client.name}</option>
                 {/each}
             </Input>
         </FormGroup>
         <FormGroup>
-            <Label>Category</Label>
+            <Label for="binding-tag">Tag</Label>
             <Input
+                id="binding-tag"
                 type="select"
-                onchange={async (e) => {
-                    const catId = Number(e.currentTarget.value);
-                    if (catId) await fetchTagsForCategory(catId);
-                }}
+                bind:value={formTagId}
+                disabled={saving}
             >
-                <option value="">Select category to filter tags</option>
-                {#each allCategories as cat}
-                    <option value={cat.id}>{cat.name}</option>
+                <option value={null}>Select tag</option>
+                {#each tagOptions as tag (tag.id)}
+                    <option value={tag.id}>
+                        {categories.find((c) => c.id === tag.category_id)?.name ??
+                            "?"} / {tag.name}
+                    </option>
                 {/each}
             </Input>
         </FormGroup>
         <FormGroup>
-            <Label>Tag</Label>
+            <Label for="binding-node">Node UUID</Label>
             <Input
-                type="select"
-                bind:value={selectedTagId}
-                onchange={(e) => {
-                    selectedTagId = Number(e.currentTarget.value) || null;
-                }}
-            >
-                <option value="">Select tag</option>
-                {#each availableTags as tag}
-                    <option value={tag.id}>{tag.name}</option>
-                {/each}
-            </Input>
-        </FormGroup>
-        <FormGroup>
-            <Label>Node UUID</Label>
-            <Input
-                type="text"
+                id="binding-node"
                 placeholder="00000000-0000-0000-0000-000000000000"
-                bind:value={newNodeId}
+                bind:value={formNodeId}
+                disabled={saving}
             />
         </FormGroup>
         <FormGroup>
-            <Label>Description (optional)</Label>
-            <Input type="text" bind:value={newDescription} />
+            <Label>Tags attached to the bound node</Label>
+            <TagChecklist
+                tags={formTags}
+                categories={formCategories}
+                selected={formNodeTagIds}
+                onchange={(ids) => (formNodeTagIds = ids)}
+            />
         </FormGroup>
         <FormGroup>
-            <Label>Link (optional)</Label>
-            <Input type="text" bind:value={newLink} />
-        </FormGroup>
-        <FormGroup>
-            <Label>Attached Tag IDs (comma-separated)</Label>
+            <Label for="binding-description">Description</Label>
             <Input
-                type="text"
-                placeholder="1, 2, 3"
-                bind:value={newNodeTagIds}
+                id="binding-description"
+                bind:value={formDescription}
+                disabled={saving}
+            />
+        </FormGroup>
+        <FormGroup>
+            <Label for="binding-link">Link</Label>
+            <Input
+                id="binding-link"
+                placeholder="https://..."
+                bind:value={formLink}
+                disabled={saving}
             />
         </FormGroup>
     </ModalBody>
     <ModalFooter>
-        <Button
-            color="primary"
-            disabled={!selectedTagId || !newClientId || !newNodeId}
-            onclick={handleSubmit}
-        >
-            {editReg ? "Update" : "Register"}
+        <Button color="primary" onclick={save} disabled={saving}>
+            {saving ? "Saving..." : "Save"}
         </Button>
-        <Button color="secondary" onclick={closeModal}>Cancel</Button>
+        <Button color="secondary" onclick={closeModal} disabled={saving}>
+            Cancel
+        </Button>
     </ModalFooter>
 </Modal>

@@ -53,6 +53,9 @@ class Settings:
     tag_provider: str
     # MetaHub host (used only when tag_provider == "metahub")
     metahub_host: str
+    # Optional MetaHub client key and shared sync token.
+    metahub_client: Optional[str]
+    metahub_token: Optional[str]
 
     # Frontend (served as a static SPA when set)
     frontend_dist: Optional[str]
@@ -93,6 +96,8 @@ def load_settings() -> Settings:
         ),
         tag_provider=os.getenv("TC_TAG_PROVIDER", "local").strip().lower(),
         metahub_host=os.getenv("TC_METAHUB", "localhost:8033"),
+        metahub_client=os.getenv("TC_METAHUB_CLIENT") or None,
+        metahub_token=os.getenv("TC_METAHUB_TOKEN") or None,
         frontend_dist=os.getenv("FRONTEND_DIST") or None,
     )
 

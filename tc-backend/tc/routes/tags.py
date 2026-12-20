@@ -73,6 +73,7 @@ async def list_categories(conn: Connection = Depends(get_db)):
 @router.get("/with-parent", response_model=list[TagRead])
 async def list_tags_with_parent(
     category_id: int = Query(...),
+    exposed_only: bool = Query(False),
     conn: Connection = Depends(get_db),
 ):
     rows = await conn.fetch(
@@ -80,10 +81,12 @@ async def list_tags_with_parent(
         SELECT id, name, parent_id, category_id, exposed, external_ref, state
         FROM tag_catalog
         WHERE provider_id = $1 AND category_id = $2 AND state = 'active'
+          AND ($3::boolean = FALSE OR exposed = TRUE)
         ORDER BY id
         """,
         tag_service.current_provider(),
         category_id,
+        exposed_only,
     )
     return [_row_to_tag(r) for r in rows]
 

@@ -10,7 +10,7 @@ from typing import Optional
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from asyncpg.connection import Connection
 
 from tc.auth.permissions import (
@@ -25,10 +25,21 @@ from tc.auth.provider import get_current_user, get_optional_user
 from tc.db.connection import get_db
 from tc.models import (
     NodeCreate,
+    NodeDeepSearchList,
+    NodeDeepSearchMetaRead,
+    NodeDeepSearchRequest,
     NodeMetaList,
     NodeMetaRead,
     NodeStatusUpdate,
+    NodeTagRefMetaList,
+    NodeTagRefMetaRead,
+    NodeTagRefSearch,
     NodeUpdate,
+)
+from tc.services.deep_search import (
+    fetch_deep_search_rows,
+    load_tag_refs,
+    resolve_deep_search,
 )
 from tc.services.nodes import (
     NODE_META_COLUMNS,
@@ -36,7 +47,7 @@ from tc.services.nodes import (
     row_to_meta,
     visibility_clause,
 )
-from tc.services.tags import expand_tag_ids
+from tc.services.tags import current_provider, expand_tag_ids
 
 router = APIRouter(prefix="/nodes")
 
@@ -165,6 +176,134 @@ async def search_nodes_by_tags(
     return NodeMetaList(
         items=[row_to_meta(row, row["tag_ids"]) for row in rows],
         total=len(rows),
+    )
+
+
+@router.post("/by-tag-refs", response_model=NodeTagRefMetaList)
+async def search_nodes_by_tag_refs(
+    body: NodeTagRefSearch,
+    conn: Connection = Depends(get_db),
+    limit: Optional[int] = Query(100, ge=1, le=100),
+    user=Depends(get_optional_user),
+):
+    """Search nodes by provider-owned tag refs (stable MetaHub refs)."""
+    refs = [ref for ref in body.tag_refs if ref]
+    if not refs:
+        return NodeTagRefMetaList(items=[], total=0)
+
+    provider = current_provider()
+    tag_rows = await conn.fetch(
+        """
+        SELECT id, external_ref
+        FROM tag_catalog
+        WHERE provider_id = $1
+          AND external_ref = ANY($2::text[])
+          AND state = 'active'
+        """,
+        provider,
+        refs,
+    )
+    local_ids = [row["id"] for row in tag_rows]
+    if not local_ids:
+        return NodeTagRefMetaList(items=[], total=0)
+
+    v_clause, v_args = visibility_clause(user, "n", use_and=True)
+    args: list = v_args + [local_ids]
+    tag_param = len(v_args) + 1
+    limit_param = len(args) + 1
+    args.append(limit)
+
+    query = f"""
+        SELECT
+            n.id, n.title, n.description, n.updated_at,
+            n.creator_name, n.creator_sub, n.status, n.visibility,
+            COUNT(nt.tag_id) AS match_count,
+            (
+                SELECT array_agg(t2.tag_id)
+                FROM node_tags t2
+                WHERE t2.node_id = n.id
+            ) AS tag_ids
+        FROM nodes n
+        JOIN node_tags nt ON n.id = nt.node_id
+        WHERE nt.tag_id = ANY(${tag_param}::int[]) {v_clause}
+        GROUP BY n.id
+        ORDER BY match_count DESC, n.id ASC
+        LIMIT ${limit_param}
+    """
+    rows = await conn.fetch(query, *args)
+
+    all_tag_ids: set[int] = set()
+    for row in rows:
+        all_tag_ids.update(row["tag_ids"] or [])
+    ref_by_local = {}
+    if all_tag_ids:
+        ref_rows = await conn.fetch(
+            "SELECT id, external_ref FROM tag_catalog WHERE id = ANY($1::int[])",
+            sorted(all_tag_ids),
+        )
+        ref_by_local = {r["id"]: r["external_ref"] for r in ref_rows}
+
+    items = []
+    for row in rows:
+        base = row_to_meta(row, row["tag_ids"] or [])
+        items.append(
+            NodeTagRefMetaRead(
+                **base.model_dump(),
+                tag_refs=[
+                    ref_by_local[tag_id]
+                    for tag_id in (row["tag_ids"] or [])
+                    if tag_id in ref_by_local
+                ],
+            )
+        )
+    return NodeTagRefMetaList(items=items, total=len(items))
+
+
+@router.post("/deep-search", response_model=NodeDeepSearchList)
+async def deep_search_nodes(
+    body: NodeDeepSearchRequest,
+    request: Request,
+    conn: Connection = Depends(get_db),
+    limit: int = Query(100, ge=1, le=100),
+    user=Depends(get_optional_user),
+):
+    """Resolve tag/binding relations via MetaHub, then return local items."""
+    resolution = await resolve_deep_search(
+        conn,
+        body.tag_ids,
+        include_descendants=body.include_descendants,
+        include_bound=body.include_bound,
+        include_related=body.include_related,
+        authorization=request.headers.get("authorization"),
+    )
+    rows = await fetch_deep_search_rows(
+        conn,
+        user,
+        resolution,
+        limit=limit,
+        select_columns=NODE_META_COLUMNS,
+        from_clause="FROM nodes n",
+    )
+    all_tag_ids = sorted({tag_id for row in rows for tag_id in row.tag_ids})
+    refs = await load_tag_refs(conn, all_tag_ids)
+    items = []
+    for entry in rows:
+        base = row_to_meta(entry.row, entry.tag_ids)
+        items.append(
+            NodeDeepSearchMetaRead(
+                **base.model_dump(),
+                tag_refs=[refs[tag_id] for tag_id in entry.tag_ids if tag_id in refs],
+                via=entry.via,
+                matched_tag_ids=entry.matched_tag_ids,
+            )
+        )
+    return NodeDeepSearchList(
+        items=items,
+        total=len(items),
+        matched_tag_ids=resolution.matched_tag_ids,
+        related_tag_ids=resolution.related_tag_ids,
+        matched_tag_refs=resolution.matched_tag_refs,
+        related_tag_refs=resolution.related_tag_refs,
     )
 
 

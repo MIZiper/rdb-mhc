@@ -1,7 +1,7 @@
 [project]
 name = "miz-metahub"
 version = "0.0.2"
-description = "MetaHub for RDB tag selection"
+description = "MetaHub tag catalog service"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -9,6 +9,7 @@ dependencies = [
     "fastapi>=0.121.2",
     "httpx>=0.28.1",
     "pydantic>=2.12.4",
+    "python-jose[cryptography]>=3.3.0",
     "uvicorn>=0.38.0",
 ]
 

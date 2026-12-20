@@ -45,11 +45,14 @@ export async function fetchTagCategories(): Promise<TagCategory[]> {
 
 export async function fetchCategoryTags(
     categoryId: number,
+    exposedOnly = false,
 ): Promise<TagMeta[]> {
     try {
-        const res = await fetch(
-            `/api/tags/with-parent?category_id=${encodeURIComponent(categoryId)}`,
-        );
+        const query = new URLSearchParams({
+            category_id: String(categoryId),
+        });
+        if (exposedOnly) query.set("exposed_only", "true");
+        const res = await fetch(`/api/tags/with-parent?${query.toString()}`);
         if (!res.ok) return [];
         return await res.json();
     } catch {

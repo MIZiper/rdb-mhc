@@ -35,6 +35,41 @@ class NodeMetaList(BaseModel):
     total: int
 
 
+class NodeTagRefSearch(BaseModel):
+    tag_refs: list[str] = Field(default_factory=list)
+
+
+class NodeTagRefMetaRead(NodeMetaRead):
+    tag_refs: list[str] = Field(default_factory=list)
+
+
+class NodeTagRefMetaList(BaseModel):
+    items: list[NodeTagRefMetaRead]
+    total: int
+
+
+class NodeDeepSearchRequest(BaseModel):
+    tag_ids: list[int] = Field(default_factory=list)
+    include_descendants: bool = True
+    include_bound: bool = True
+    include_related: bool = True
+
+
+class NodeDeepSearchMetaRead(NodeMetaRead):
+    tag_refs: list[str] = Field(default_factory=list)
+    via: str = "direct"
+    matched_tag_ids: list[int] = Field(default_factory=list)
+
+
+class NodeDeepSearchList(BaseModel):
+    items: list[NodeDeepSearchMetaRead]
+    total: int
+    matched_tag_ids: list[int] = Field(default_factory=list)
+    related_tag_ids: list[int] = Field(default_factory=list)
+    matched_tag_refs: list[str] = Field(default_factory=list)
+    related_tag_refs: list[str] = Field(default_factory=list)
+
+
 class NodeCreate(BaseModel):
     title: str
     description: str

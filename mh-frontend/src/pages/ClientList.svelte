@@ -1,12 +1,9 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import {
         Button,
         Card,
         CardBody,
-        CardHeader,
-        CardTitle,
-        CardSubtitle,
-        Col,
         Container,
         FormGroup,
         Input,
@@ -15,172 +12,246 @@
         ModalBody,
         ModalFooter,
         ModalHeader,
-        Row,
         Spinner,
+        Table,
     } from "@sveltestrap/sveltestrap";
-    import type { Client, Category } from "../schema";
-    import { onMount } from "svelte";
+    import {
+        createClient,
+        deleteClient,
+        getClients,
+        updateClient,
+    } from "../lib/api";
+    import { auth } from "../lib/auth.svelte";
+    import type { Client } from "../lib/types";
 
     let clients: Client[] = $state([]);
-    let categories: Category[] = $state([]);
-    let loading: boolean = $state(true);
-    let isModalOpen: boolean = $state(false);
-    let editClient: Client | null = $state(null);
-    let newName: string = $state("");
-    let newHost: string = $state("");
+    let loading = $state(true);
+    let error = $state("");
+    let message = $state("");
 
-    async function fetchClients() {
+    let modalOpen = $state(false);
+    let editing: Client | null = $state(null);
+    let keyDraft = $state("");
+    let nameDraft = $state("");
+    let hostDraft = $state("");
+    let modalError = $state("");
+    let saving = $state(false);
+
+    async function load() {
         loading = true;
-        const res = await fetch("/api/clients");
-        if (res.ok) {
-            clients = await res.json();
-        }
-        loading = false;
-    }
-
-    async function fetchCategories() {
-        const res = await fetch("/api/clients/all/categories");
-        if (res.ok) {
-            categories = await res.json();
+        error = "";
+        try {
+            clients = await getClients();
+        } catch (e: any) {
+            error = e.message || "Failed to load clients";
+        } finally {
+            loading = false;
         }
     }
 
-    function openCreateModal() {
-        editClient = null;
-        newName = "";
-        newHost = "";
-        isModalOpen = true;
+    function openCreate() {
+        editing = null;
+        keyDraft = "";
+        nameDraft = "";
+        hostDraft = "";
+        modalError = "";
+        modalOpen = true;
+    }
+
+    function openEdit(client: Client) {
+        editing = client;
+        keyDraft = client.key;
+        nameDraft = client.name;
+        hostDraft = client.host ?? "";
+        modalError = "";
+        modalOpen = true;
     }
 
     function closeModal() {
-        isModalOpen = false;
-        editClient = null;
+        modalOpen = false;
+        modalError = "";
     }
 
-    async function handleSubmit() {
-        if (!newName) return;
-        const body = { name: newName, host: newHost || null };
-        const res = await fetch("/api/clients", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-        });
-        if (res.ok) {
+    async function save() {
+        if (!keyDraft.trim() || !nameDraft.trim()) {
+            modalError = "Key and name are required";
+            return;
+        }
+        saving = true;
+        modalError = "";
+        try {
+            const payload = {
+                key: keyDraft.trim(),
+                name: nameDraft.trim(),
+                host: hostDraft.trim() || null,
+            };
+            if (editing) {
+                await updateClient(editing.id, payload);
+                message = `Updated client "${payload.name}"`;
+            } else {
+                await createClient(payload);
+                message = `Created client "${payload.name}"`;
+            }
             closeModal();
-            fetchClients();
-        } else {
-            const err = await res.json().catch(() => ({}));
-            alert(err.detail || "Failed to register client");
+            await load();
+        } catch (e: any) {
+            modalError = e.message || "Failed to save client";
+        } finally {
+            saving = false;
         }
     }
 
-    async function handleDelete(clientId: number) {
-        if (!confirm("Delete this client and all its categories/tags?")) return;
-        const res = await fetch(`/api/clients/${clientId}`, {
-            method: "DELETE",
-        });
-        if (res.ok) {
-            fetchClients();
-        } else {
-            alert("Failed to delete client");
+    async function remove(client: Client) {
+        if (
+            !window.confirm(
+                `Delete client "${client.name}"? It must not have categories or bindings.`,
+            )
+        )
+            return;
+        error = "";
+        message = "";
+        try {
+            await deleteClient(client.id);
+            message = `Deleted client "${client.name}"`;
+            await load();
+        } catch (e: any) {
+            error = e.message || "Failed to delete client";
         }
     }
 
-    function getCategoryCount(clientId: number | null): number {
-        return categories.filter((c) => c.client_id === clientId).length;
-    }
-
-    onMount(() => {
-        fetchClients();
-        fetchCategories();
-    });
+    onMount(load);
 </script>
 
-<Container fluid class="mt-2">
-    <Row class="mb-3 align-items-center">
-        <Col>
-            <h4>Clients</h4>
-        </Col>
-        <Col class="text-end">
-            <Button color="primary" onclick={openCreateModal}>
-                Register Client
-            </Button>
-        </Col>
-    </Row>
+<Container fluid class="py-3">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <h4 class="mb-0">Clients</h4>
+            <p class="text-muted small mb-0">
+                Downstream applications using this tag catalog.
+            </p>
+        </div>
+        {#if auth.canAdmin}
+            <Button color="primary" onclick={openCreate}>Add Client</Button>
+        {/if}
+    </div>
+
+    {#if error}
+        <div class="alert alert-danger">{error}</div>
+    {/if}
+    {#if message}
+        <div class="alert alert-success">{message}</div>
+    {/if}
 
     {#if loading}
-        <div class="text-center py-5">
-            <Spinner />
-        </div>
+        <div class="text-center py-5"><Spinner /></div>
     {:else if clients.length === 0}
-        <p class="text-muted">
-            No clients registered. Register a new client to start.
-        </p>
+        <Card>
+            <CardBody class="text-muted">
+                No clients registered yet.
+            </CardBody>
+        </Card>
     {:else}
-        <Row>
-            {#each clients as client}
-                <Col md="6" lg="4" class="mb-3">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{client.name}</CardTitle>
-                            <CardSubtitle>
-                                {getCategoryCount(client.id)} categories
-                            </CardSubtitle>
-                        </CardHeader>
-                        <CardBody>
-                            {#if client.host}
-                                <div class="mb-1">
-                                    <strong>TC Host: </strong>{client.host}
-                                </div>
-                            {:else}
-                                <div class="mb-1 text-muted">
-                                    No downstream host configured
-                                </div>
-                            {/if}
-                        </CardBody>
-                        <div class="card-footer d-flex justify-content-end gap-2">
-                            <Button
-                                color="info"
-                                size="sm"
-                                href={`/admin/${client.id}`}
-                            >
-                                Manage Tags
-                            </Button>
-                            <Button
-                                color="danger"
-                                size="sm"
-                                onclick={() => handleDelete(client.id!)}
-                            >
-                                Delete
-                            </Button>
-                        </div>
-                    </Card>
-                </Col>
-            {/each}
-        </Row>
+        <Card>
+            <Table responsive hover class="align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Key</th>
+                        <th>Downstream host</th>
+                        <th class="text-end">Categories</th>
+                        <th class="text-end">Tags</th>
+                        <th class="text-end">Bindings</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each clients as client (client.id)}
+                        <tr>
+                            <td class="fw-semibold">{client.name}</td>
+                            <td><code>{client.key}</code></td>
+                            <td>
+                                {#if client.host}
+                                    <code>{client.host}</code>
+                                {:else}
+                                    <span class="text-muted">Not set</span>
+                                {/if}
+                            </td>
+                            <td class="text-end">{client.category_count}</td>
+                            <td class="text-end">{client.tag_count}</td>
+                            <td class="text-end">{client.binding_count}</td>
+                            <td class="text-end text-nowrap">
+                                <Button
+                                    size="sm"
+                                    color="info"
+                                    href={`/clients/${client.id}`}
+                                >
+                                    Tags
+                                </Button>
+                                {#if auth.canAdmin}
+                                    <Button
+                                        size="sm"
+                                        color="secondary"
+                                        class="ms-1"
+                                        onclick={() => openEdit(client)}
+                                    >
+                                        Edit
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        color="danger"
+                                        class="ms-1"
+                                        onclick={() => remove(client)}
+                                    >
+                                        Delete
+                                    </Button>
+                                {/if}
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </Table>
+        </Card>
     {/if}
 </Container>
 
-<Modal isOpen={isModalOpen} toggle={closeModal}>
-    <ModalHeader>Register New Client</ModalHeader>
+<Modal isOpen={modalOpen} toggle={closeModal}>
+    <ModalHeader>{editing ? "Edit Client" : "Add Client"}</ModalHeader>
     <ModalBody>
+        {#if modalError}
+            <div class="alert alert-danger">{modalError}</div>
+        {/if}
         <FormGroup>
-            <Label>Client Name</Label>
-            <Input type="text" placeholder="My Client" bind:value={newName} />
+            <Label for="client-key">Key</Label>
+            <Input
+                id="client-key"
+                placeholder="pv"
+                bind:value={keyDraft}
+                disabled={saving}
+            />
+            <div class="form-text">
+                Stable identifier, lowercase letters, digits, - and _.
+            </div>
         </FormGroup>
         <FormGroup>
-            <Label>Downstream TC Host (optional)</Label>
+            <Label for="client-name">Name</Label>
+            <Input id="client-name" bind:value={nameDraft} disabled={saving} />
+        </FormGroup>
+        <FormGroup>
+            <Label for="client-host">Downstream TC host</Label>
             <Input
-                type="text"
-                placeholder="localhost:8030"
-                bind:value={newHost}
+                id="client-host"
+                placeholder="http://localhost:8030"
+                bind:value={hostDraft}
+                disabled={saving}
             />
         </FormGroup>
     </ModalBody>
     <ModalFooter>
-        <Button color="primary" disabled={!newName} onclick={handleSubmit}>
-            Register
+        <Button color="primary" onclick={save} disabled={saving}>
+            {saving ? "Saving..." : "Save"}
         </Button>
-        <Button color="secondary" onclick={closeModal}>Cancel</Button>
+        <Button color="secondary" onclick={closeModal} disabled={saving}>
+            Cancel
+        </Button>
     </ModalFooter>
 </Modal>

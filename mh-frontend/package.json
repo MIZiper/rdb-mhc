@@ -1,11 +1,11 @@
 {
   "name": "@mizip/metahub",
   "version": "0.0.2",
-  "description": "MetaHub for RDB tag selection",
+  "description": "MetaHub tag catalog service frontend",
   "keywords": [
-    "rdb",
     "metahub",
-    "tag"
+    "tag",
+    "catalog"
   ],
   "homepage": "https://github.com/miziper/rdb-mhc#readme",
   "bugs": {
@@ -37,13 +37,14 @@
   },
   "dependencies": {
     "@sveltestrap/sveltestrap": "^7.1.0",
-    "d3-force": "^3.0.0",
-    "sv-router": "^0.11.1"
+    "sv-router": "^0.11.1",
+    "keycloak-js": "^26.2.2"
   },
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "svelte": "./src/index.ts",
+      "source": "./src/index.ts",
+      "types": "./dist-lib/index.d.ts",
+      "svelte": "./dist-lib/index.js",
       "default": "./dist-lib/index.js"
     }
   },

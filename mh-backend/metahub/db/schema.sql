@@ -1,39 +1,69 @@
---- Create Clients & Categories
+-- MetaHub catalog schema.
+--
+-- This schema is applied idempotently on application startup. Clients own
+-- categories and tags; bindings point at downstream nodes without storing the
+-- node content itself.
 
 CREATE TABLE IF NOT EXISTS clients (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    host VARCHAR(255)
+    key TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    host TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS categories (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    client_id INTEGER NOT NULL,
-    FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+    ref UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
---- Create Tags
+CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_client_name
+    ON categories (client_id, lower(name));
 
 CREATE TABLE IF NOT EXISTS tags (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    category_id INTEGER NOT NULL,
+    ref UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+    parent_id INTEGER REFERENCES tags(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
     exposed BOOLEAN NOT NULL DEFAULT FALSE,
-    parent_id INTEGER,
-    FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE,
-    FOREIGN KEY (parent_id) REFERENCES tags(id) ON DELETE SET NULL
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
---- Create Registered Nodes
+CREATE INDEX IF NOT EXISTS idx_tags_category ON tags (category_id);
+CREATE INDEX IF NOT EXISTS idx_tags_parent ON tags (parent_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_sibling_name
+    ON tags (category_id, COALESCE(parent_id, 0), lower(name));
 
-CREATE TABLE IF NOT EXISTS registered_nodes (
-    tag_id INTEGER NOT NULL,
-    client_id INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS bindings (
+    id SERIAL PRIMARY KEY,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE RESTRICT,
+    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
     client_node_id UUID NOT NULL,
-    node_tag_ids INTEGER[],
-    params JSONB NOT NULL DEFAULT '{}',
-    FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
-    FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE,
-    UNIQUE (tag_id)
+    node_tag_ids INTEGER[] NOT NULL DEFAULT '{}',
+    description TEXT,
+    link TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bindings_unique_node
+    ON bindings (tag_id, client_id, client_node_id);
+CREATE INDEX IF NOT EXISTS idx_bindings_tag ON bindings (tag_id);
+CREATE INDEX IF NOT EXISTS idx_bindings_client ON bindings (client_id);
+
+-- A monotonically increasing revision lets downstream TC mirrors detect
+-- whether a snapshot has changed since their last successful sync.
+CREATE TABLE IF NOT EXISTS catalog_state (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    revision BIGINT NOT NULL DEFAULT 1,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO catalog_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;

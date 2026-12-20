@@ -1,3 +1,31 @@
 # MetaHub frontend
 
+Svelte 5 UI for the MetaHub tag catalog service (`@mizip/metahub`).
+
+## Features
+
+- Keycloak login (shared realm `master`, client `miz`), dev-auth support from
+  `/api/config`, and role-aware controls (`metahub:edit`, `tap:admin`).
+- Clients table with edit/delete dialogs.
+- Client tag management using a conventional list: category sidebar, searchable
+  hierarchical tag table, modal create/edit forms with cycle-safe parent select,
+  exposed toggle, and dependency-aware delete errors.
+- Bindings table and form replacing the old draft "registered nodes" UI.
+- Relation search page with multi-tag checklist and descendant/bound/related
+  options; displays matched tags, related tags and bound node references.
+  MetaHub does not fetch downstream item results — TC applications display
+  the items.
+
+The old canvas/d3-force graph editor and `Test Page` have been removed.
+
 ## Exposed variables
+
+- `VITE_API_HOST` (default `localhost`)
+- `VITE_API_PORT` (default `8000`; dev tasks use `8033`)
+
+## Scripts
+
+- `pnpm dev` — Vite dev server
+- `pnpm build` — production app build
+- `pnpm build:svelte` — library build to `dist-lib/`
+- `pnpm check` — svelte-check + tsc

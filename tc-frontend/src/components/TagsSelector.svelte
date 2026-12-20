@@ -89,7 +89,7 @@
         if (!cacheCategoryTags.has(selectedCategoryId)) {
             cacheCategoryTags.set(
                 selectedCategoryId,
-                await fetchCategoryTags(selectedCategoryId),
+                await fetchCategoryTags(selectedCategoryId, true),
             );
         }
         const data = cacheCategoryTags.get(selectedCategoryId);

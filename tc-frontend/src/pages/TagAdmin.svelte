@@ -12,6 +12,7 @@
         Table,
     } from "@sveltestrap/sveltestrap";
     import { onMount } from "svelte";
+    import { authFetch } from "../lib/auth";
     import type { TagCategory, TagMeta } from "../types";
     import {
         createTag,
@@ -35,6 +36,7 @@
     let selectedCategoryId: number | null = $state(null);
     let tags: EditableTag[] = $state([]);
     let loading = $state(false);
+    let syncing = $state(false);
     let error = $state("");
     let message = $state("");
 
@@ -218,6 +220,28 @@
         }
     }
 
+    async function syncFromProvider() {
+        if (isLocal || syncing) return;
+        resetMessages();
+        syncing = true;
+        try {
+            const res = await authFetch("/api/admin/tags/sync", {
+                method: "POST",
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.detail || "Failed to sync tags");
+            }
+            const data = await res.json();
+            await loadCategories();
+            message = `Synced ${data.synced?.tags ?? 0} tags from ${data.provider}`;
+        } catch (e: any) {
+            error = e.message || "Failed to sync tags";
+        } finally {
+            syncing = false;
+        }
+    }
+
     onMount(async () => {
         try {
             const cfg = await fetch("/api/config").then((r) => r.json());
@@ -234,15 +258,25 @@
         <Col>
             <h4 class="mb-0">Tags</h4>
         </Col>
-        <Col xs="auto">
+        <Col xs="auto" class="d-flex align-items-center gap-2">
             <Badge class="text-bg-secondary">provider: {providerMode}</Badge>
+            {#if !isLocal}
+                <Button
+                    size="sm"
+                    color="primary"
+                    disabled={syncing}
+                    onclick={syncFromProvider}
+                >
+                    {syncing ? "Syncing..." : "Sync now"}
+                </Button>
+            {/if}
         </Col>
     </Row>
 
     {#if !isLocal}
         <div class="alert alert-info">
             The tag catalog is managed by an external provider. This view is
-            read-only; edit tags there and trigger a sync.
+            read-only; edit tags there and use Sync now to refresh the mirror.
         </div>
     {/if}
 

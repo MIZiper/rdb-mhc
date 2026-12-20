@@ -13,7 +13,7 @@ rdb-frontend     ──depends on──▶  tc-frontend     (@mizip/tc, publisha
 |---|---|---|
 | **TC 核心包（`tc-backend` / `tc-frontend`）** | item 外壳与生命周期、基础元数据、列表/详情框架、认证/权限/审阅/可见性、标签挂载与标签目录、可注入的 `create_app()` 与 UI 组件 | `contentType`/JSONB 内容模型、跨类型投影与聚合、前端 processor 注册表、文件存储 |
 | **RDB 应用（`rdb-backend` / `rdb-frontend`）** | `content` JSONB、类型描述与投影、`nodes/query`/`aggregate`、RDB 前端 processor 与渲染器、文件上传与存储、source link/push 贡献 | 通用 item 外壳、标签目录、跨实例关系 |
-| **MetaHub（可选）** | 标签目录管理、层级演进、可见性、标签实体绑定、跨实例深度检索 | item 存储、权限/审阅 |
+| **MetaHub（可选）** | 标签目录管理、层级演进、`exposed` 可见性、标签绑定、跨实例深度检索、目录自身的认证/编辑权限 | item 存储、内容权限/审阅、节点内容 |
 
 说明：文件上传属于 RDB 应用能力，不是所有 TC 实例的必要组成；非 RDB 实例如果不需要文件，不应被迫携带 `files` 表、上传路由和存储配置。
 
@@ -32,5 +32,10 @@ rdb-frontend     ──depends on──▶  tc-frontend     (@mizip/tc, publisha
    - `miz-tc` wheel 包含 `tc/db/schema.sql`，可在仓库外的临时 venv 中安装并通过 `create_app(extra_routers=..., startup_hooks=..., config_extra=...)` 创建应用；下游路由可覆盖核心 item 路由。
    - `@mizip/tc` 发布入口指向 `dist-lib/`；`source` export condition 仅用于 monorepo 源码开发，发布的 tarball 不依赖 TC 源码目录。
    - 独立 TC 支持 `TC_AUTH_DISABLED=true` 开发认证（`TC_DEV_USER_*`/`TC_DEV_ROLES`），前端按 `/api/config.auth_disabled` 跳过 Keycloak。
-   - `tests/` 覆盖 TC core（权限、可见性、审阅状态机、标签目录）与 RDB 应用（类型化内容、查询/聚合、push/贡献、source link、frozen）；`.github/workflows/ci.yml` 在 PostgreSQL 18 上运行测试并检查前端构建与打包。
-5. **后续**：将 MetaHub 关系绑定与深度检索独立为可选联邦能力。
+   - `tests/` 覆盖 TC core（权限、可见性、审阅状态机、标签目录）、RDB 应用（类型化内容、查询/聚合、push/贡献、source link、frozen）与 MetaHub（权限、CRUD、快照、绑定、深度检索、TC 镜像同步）；`.github/workflows/ci.yml` 在 PostgreSQL 18 上运行测试并检查三套前端构建与打包。
+5. **已实现**：MetaHub 完善为独立标签目录服务：
+   - 使用统一 Keycloak JWT（`KEYCLOAK_*`）与 `MH_AUTH_DISABLED` 开发认证；`metahub:edit` 管理目录/绑定，`tap:admin` 管理客户端与删除操作。
+   - 后端改为完整校验的目录 CRUD（分类/标签/父子关系循环与同级重名校验、依赖安全删除）和启动时幂等 schema。
+   - 标签目录快照升级为稳定 ref 协议（`metahub:category:<uuid>` / `metahub:tag:<uuid>`、revision、client 过滤、`exposed`）；TC 按 `(provider_id, external_ref)` 镜像，支持 `TC_METAHUB_CLIENT`/`TC_METAHUB_TOKEN`，选择器只展示 exposed 标签，管理页支持手动 Sync now。
+   - MetaHub `POST /api/search/deep` 只计算关系（matched tags、related tags、bound node refs），不调用下游、不获取 item 元数据；TC 新增 `POST /api/nodes/deep-search` 消费 MetaHub 关系结果并加载本地可见 item（RDB 覆盖为 RDB 富元数据），标签搜索页面改用该接口展示结果。
+   - MetaHub 前端改为列表式管理（客户/分类/标签/绑定/深度检索），移除 graph 编辑器和草稿式页面。

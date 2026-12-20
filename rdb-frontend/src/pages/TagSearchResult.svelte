@@ -16,10 +16,10 @@
     async function loadData(tag_ids: number[]) {
         loading = true;
 
-        const res = await authFetch(`/api/nodes/by-tags`, {
+        const res = await authFetch(`/api/nodes/deep-search`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(tag_ids),
+            body: JSON.stringify({ tag_ids }),
         });
         if (!res.ok) return;
         const data = await res.json();

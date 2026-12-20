@@ -1,122 +1,271 @@
-from fastapi import APIRouter, Depends, Query, Body
+"""Tag catalog CRUD and snapshot endpoint."""
+
+from __future__ import annotations
+
+import asyncpg
 from asyncpg.connection import Connection
-from metahub.db.connection import get_db
-from metahub.models.tags import TagCreateUpdate, TagRead, TagWithParent, TagExposed
-from metahub.models.clients import CategoryRead
-from metahub.models.nodes import (
-    DeepSearchRequest,
-    DeepSearchResult,
-    TagDescendant,
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from metahub.auth.permissions import require_admin, require_edit
+from metahub.auth.provider import (
+    get_current_user,
+    require_snapshot_access,
 )
-from metahub.services.tc_client import fetch_tc_nodes_by_tags
+from metahub.db.connection import get_db
+from metahub.models.tags import (
+    CatalogSnapshot,
+    TagCreate,
+    TagDescendant,
+    TagRead,
+    TagUpdate,
+)
+from metahub.services.catalog import (
+    bump_revision,
+    build_snapshot,
+    get_tag_or_404,
+    tag_from_row,
+    would_create_cycle,
+)
 
-router = APIRouter()
+router = APIRouter(prefix="/tags")
+
+_TAG_SELECT = """
+    SELECT t.id, t.ref, t.name, t.category_id, t.parent_id, t.exposed,
+           t.created_at, t.updated_at,
+           (SELECT COUNT(*) FROM bindings b WHERE b.tag_id = t.id)
+               AS binding_count
+    FROM tags t
+"""
 
 
-@router.get("/tags", response_model=list[TagRead])
-async def get_tags_of(category_id: int, conn: Connection = Depends(get_db)):
-    rows = await conn.fetch(
-        "SELECT id, name, exposed, category_id FROM tags WHERE category_id=$1",
-        category_id,
-    )
-    return [
-        TagRead(
-            id=r["id"],
-            name=r["name"],
-            category_id=r["category_id"],
-            exposed=r["exposed"],
+@router.get("/snapshot", response_model=CatalogSnapshot)
+async def get_snapshot(
+    client: str | None = Query(None, description="Optional client key filter"),
+    conn: Connection = Depends(get_db),
+    _user=Depends(require_snapshot_access),
+):
+    return await build_snapshot(conn, client)
+
+
+@router.get("", response_model=list[TagRead])
+async def list_tags(
+    category_id: int | None = Query(None),
+    client_id: int | None = Query(None),
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(get_current_user),
+):
+    conditions: list[str] = []
+    args: list = []
+    if category_id is not None:
+        args.append(category_id)
+        conditions.append(f"t.category_id = ${len(args)}")
+    if client_id is not None:
+        args.append(client_id)
+        conditions.append(
+            f"t.category_id IN (SELECT id FROM categories WHERE client_id = ${len(args)})"
         )
-        for r in rows
-    ]
-
-
-@router.get("/tags/with-parent", response_model=list[TagWithParent])
-async def get_tags_with_parent(category_id: int, conn: Connection = Depends(get_db)):
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     rows = await conn.fetch(
-        "SELECT id, name, exposed, category_id, parent_id FROM tags WHERE category_id = $1",
-        category_id,
+        f"{_TAG_SELECT} {where} ORDER BY t.category_id, t.id", *args
     )
-    return [
-        TagWithParent(
-            id=r["id"],
-            name=r["name"],
-            category_id=r["category_id"],
-            exposed=r["exposed"],
-            parent_id=r["parent_id"],
+    return [tag_from_row(row) for row in rows]
+
+
+@router.get("/with-parent", response_model=list[TagRead])
+async def list_tags_with_parent(
+    category_id: int = Query(...),
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(get_current_user),
+):
+    rows = await conn.fetch(
+        f"{_TAG_SELECT} WHERE t.category_id = $1 ORDER BY t.id", category_id
+    )
+    return [tag_from_row(row) for row in rows]
+
+
+@router.post(
+    "/categories/{category_id}/tags",
+    response_model=TagRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_tag(
+    category_id: int,
+    body: TagCreate,
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(require_edit),
+):
+    category = await conn.fetchrow(
+        "SELECT id FROM categories WHERE id = $1", category_id
+    )
+    if category is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+
+    if body.parent_id is not None:
+        parent = await conn.fetchrow(
+            "SELECT id, category_id FROM tags WHERE id = $1", body.parent_id
         )
-        for r in rows
-    ]
+        if parent is None:
+            raise HTTPException(status_code=400, detail="Unknown parent tag")
+        if parent["category_id"] != category_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Parent tag must belong to the same category",
+            )
+
+    try:
+        async with conn.transaction():
+            row = await conn.fetchrow(
+                """
+                INSERT INTO tags (category_id, parent_id, name, exposed)
+                VALUES ($1, $2, $3, $4)
+                RETURNING id
+                """,
+                category_id,
+                body.parent_id,
+                body.name,
+                body.exposed,
+            )
+            await bump_revision(conn)
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A tag with this name already exists under the same parent",
+        )
+    return await get_tag_or_404(conn, row["id"])
 
 
-@router.post("/tags", response_model=TagRead)
-async def add_tag_for(
-    category_id: int, tag: TagCreateUpdate, conn: Connection = Depends(get_db)
+@router.patch("/{tag_id}", response_model=TagRead)
+async def update_tag(
+    tag_id: int,
+    body: TagUpdate,
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(require_edit),
 ):
-    result = await conn.fetchrow(
-        "INSERT INTO tags (name, category_id, exposed) VALUES ($1, $2, $3) RETURNING id",
-        tag.name,
-        category_id,
-        tag.exposed,
+    existing = await conn.fetchrow(
+        "SELECT id, category_id FROM tags WHERE id = $1", tag_id
     )
-    if result is None:
-        raise Exception("Failed to add tag")
-    return TagRead(
-        id=result["id"], name=tag.name, category_id=category_id, exposed=tag.exposed
-    )
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Tag not found")
+
+    sets: list[str] = []
+    args: list = []
+
+    def add(field: str, value) -> None:
+        args.append(value)
+        sets.append(f"{field} = ${len(args)}")
+
+    if body.name is not None:
+        add("name", body.name)
+    if body.exposed is not None:
+        add("exposed", body.exposed)
+
+    if "parent_id" in body.model_fields_set:
+        parent_id = body.parent_id
+        if parent_id is not None:
+            if parent_id == tag_id:
+                raise HTTPException(
+                    status_code=400, detail="A tag cannot be its own parent"
+                )
+            parent = await conn.fetchrow(
+                "SELECT id, category_id FROM tags WHERE id = $1", parent_id
+            )
+            if parent is None:
+                raise HTTPException(status_code=400, detail="Unknown parent tag")
+            if parent["category_id"] != existing["category_id"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Parent tag must belong to the same category",
+                )
+            if await would_create_cycle(conn, tag_id, parent_id):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Tag hierarchy cannot contain a cycle",
+                )
+        add("parent_id", parent_id)
+
+    if sets:
+        sets.append("updated_at = CURRENT_TIMESTAMP")
+        args.append(tag_id)
+        try:
+            async with conn.transaction():
+                await conn.execute(
+                    f"UPDATE tags SET {', '.join(sets)} WHERE id = ${len(args)}",
+                    *args,
+                )
+                await bump_revision(conn)
+        except asyncpg.UniqueViolationError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A tag with this name already exists under the same parent",
+            )
+    return await get_tag_or_404(conn, tag_id)
 
 
-@router.post("/tags/resolve", response_model=list[TagExposed])
-async def resolve_tag_ids(tag_ids: list[int], conn: Connection=Depends(get_db)):
+@router.delete("/{tag_id}")
+async def delete_tag(
+    tag_id: int,
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(require_admin),
+):
+    existing = await conn.fetchrow(
+        "SELECT id, name FROM tags WHERE id = $1", tag_id
+    )
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Tag not found")
+
+    child_count = await conn.fetchval(
+        "SELECT COUNT(*) FROM tags WHERE parent_id = $1", tag_id
+    )
+    binding_count = await conn.fetchval(
+        "SELECT COUNT(*) FROM bindings WHERE tag_id = $1 OR $1 = ANY(node_tag_ids)",
+        tag_id,
+    )
+    if child_count or binding_count:
+        parts = []
+        if child_count:
+            parts.append(f"{child_count} child tags")
+        if binding_count:
+            parts.append(f"{binding_count} bindings")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Tag still has " + " and ".join(parts),
+        )
+
+    async with conn.transaction():
+        await conn.execute("DELETE FROM tags WHERE id = $1", tag_id)
+        await bump_revision(conn)
+    return {"status": "deleted"}
+
+
+@router.get("/{tag_id}/children", response_model=list[int])
+async def get_tag_children(
+    tag_id: int,
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(get_current_user),
+):
+    exists = await conn.fetchval("SELECT 1 FROM tags WHERE id = $1", tag_id)
+    if not exists:
+        raise HTTPException(status_code=404, detail="Tag not found")
     rows = await conn.fetch(
-        "SELECT id, name, parent_id FROM tags WHERE id=ANY($1)", tag_ids
+        "SELECT id FROM tags WHERE parent_id = $1 ORDER BY id", tag_id
     )
-    return [
-        TagExposed(id=r["id"], name=r["name"], parent_id=r["parent_id"])
-        for r in rows
-    ]
+    return [row["id"] for row in rows]
 
 
-@router.delete("/tags/{tag_id}")
-async def delete_tag(tag_id: int, conn: Connection = Depends(get_db)):
-    await conn.execute("DELETE FROM tags WHERE id=$1", tag_id)
-
-
-@router.patch("/tags/{tag_id}")
-async def modify_tag(
-    tag_id: int, tag: TagCreateUpdate, conn: Connection = Depends(get_db)
+@router.get("/{tag_id}/descendants", response_model=list[TagDescendant])
+async def get_tag_descendants(
+    tag_id: int,
+    conn: Connection = Depends(get_db),
+    _user: dict = Depends(get_current_user),
 ):
-    await conn.execute(
-        "UPDATE tags SET name=$1, exposed=$2 WHERE id=$3", tag.name, tag.exposed, tag_id
-    )
-
-
-@router.patch("/tags/{tag_id}/parent")
-async def set_tag_parent(
-    tag_id: int, parent_id: int | None, conn: Connection = Depends(get_db)
-):
-    if parent_id is not None and parent_id == tag_id:
-        return
-    await conn.execute(
-        "UPDATE tags SET parent_id=$1 WHERE id=$2", parent_id, tag_id
-    )
-
-
-@router.get("/tags/{tag_id}/children", response_model=list[int])
-async def get_tag_children(tag_id: int, conn: Connection = Depends(get_db)):
-    rows = await conn.fetch(
-        "SELECT id FROM tags WHERE parent_id=$1", tag_id
-    )
-    return [r["id"] for r in rows]
-
-
-@router.get("/tags/{tag_id}/descendants", response_model=list[TagDescendant])
-async def get_tag_descendants(tag_id: int, conn: Connection = Depends(get_db)):
+    exists = await conn.fetchval("SELECT 1 FROM tags WHERE id = $1", tag_id)
+    if not exists:
+        raise HTTPException(status_code=404, detail="Tag not found")
     rows = await conn.fetch(
         """
         WITH RECURSIVE descendants AS (
             SELECT id, name, parent_id, 1 AS depth
-            FROM tags
-            WHERE parent_id = $1
+            FROM tags WHERE parent_id = $1
             UNION ALL
             SELECT t.id, t.name, t.parent_id, d.depth + 1
             FROM tags t
@@ -128,208 +277,6 @@ async def get_tag_descendants(tag_id: int, conn: Connection = Depends(get_db)):
         tag_id,
     )
     return [
-        TagDescendant(
-            id=r["id"],
-            name=r["name"],
-            parent_id=r["parent_id"],
-        )
-        for r in rows
+        TagDescendant(id=row["id"], name=row["name"], parent_id=row["parent_id"])
+        for row in rows
     ]
-
-
-@router.get("/tags/snapshot")
-async def tags_snapshot(conn: Connection = Depends(get_db)):
-    """Full catalog snapshot consumed by downstream TC tag mirrors."""
-    categories = await conn.fetch(
-        "SELECT id, name, client_id FROM categories ORDER BY id"
-    )
-    tags = await conn.fetch(
-        "SELECT id, name, category_id, exposed, parent_id FROM tags ORDER BY id"
-    )
-    return {
-        "provider_id": "metahub",
-        "cursor": None,
-        "categories": [
-            {
-                "id": r["id"],
-                "name": r["name"],
-                "client_id": r["client_id"],
-            }
-            for r in categories
-        ],
-        "tags": [
-            {
-                "id": r["id"],
-                "name": r["name"],
-                "category_id": r["category_id"],
-                "exposed": r["exposed"],
-                "parent_id": r["parent_id"],
-            }
-            for r in tags
-        ],
-    }
-
-
-@router.get("/tags/exposed", response_model=list[TagRead])
-async def get_exposed_tags(
-    category_id: int | None = Query(None),
-    conn: Connection = Depends(get_db),
-):
-    if category_id is not None:
-        rows = await conn.fetch(
-            "SELECT id, name, exposed, category_id FROM tags "
-            "WHERE exposed=TRUE AND category_id=$1",
-            category_id,
-        )
-    else:
-        rows = await conn.fetch(
-            "SELECT id, name, exposed, category_id FROM tags WHERE exposed=TRUE"
-        )
-    return [
-        TagRead(
-            id=r["id"],
-            name=r["name"],
-            category_id=r["category_id"],
-            exposed=r["exposed"],
-        )
-        for r in rows
-    ]
-
-
-@router.post("/tags/expand", response_model=list[int])
-async def expand_tag_ids(
-    tag_ids: list[int] = Body(...),
-    conn: Connection = Depends(get_db),
-):
-    if not tag_ids:
-        return []
-    rows = await conn.fetch(
-        """
-        WITH RECURSIVE descendants AS (
-            SELECT id, parent_id FROM tags WHERE parent_id = ANY($1)
-            UNION ALL
-            SELECT t.id, t.parent_id FROM tags t
-            JOIN descendants d ON t.parent_id = d.id
-        )
-        SELECT DISTINCT id FROM descendants
-        UNION
-        SELECT unnest($1::int[])
-        """,
-        tag_ids,
-    )
-    return sorted(r["id"] for r in rows)
-
-
-@router.post("/tags/deep", response_model=DeepSearchResult)
-async def deep_search(
-    search: DeepSearchRequest,
-    conn: Connection = Depends(get_db),
-):
-    expanded_tag_ids = list(search.tag_ids)
-
-    if search.include_descendants:
-        rows = await conn.fetch(
-            """
-            WITH RECURSIVE descendants AS (
-                SELECT id, parent_id FROM tags WHERE parent_id = ANY($1)
-                UNION ALL
-                SELECT t.id, t.parent_id FROM tags t
-                JOIN descendants d ON t.parent_id = d.id
-            )
-            SELECT DISTINCT id FROM descendants
-            UNION
-            SELECT unnest($1::int[])
-            """,
-            search.tag_ids,
-        )
-        expanded_tag_ids = sorted(set(r["id"] for r in rows))
-
-    bound_node_ids = []
-
-    if search.include_bound_nodes:
-        bound_rows = await conn.fetch(
-            """
-            SELECT rn.tag_id, rn.client_id, rn.client_node_id, rn.node_tag_ids, rn.params,
-                   c.host AS client_host
-            FROM registered_nodes rn
-            JOIN clients c ON c.id = rn.client_id
-            WHERE rn.node_tag_ids && $1::int[]
-            """,
-            expanded_tag_ids,
-        )
-        for br in bound_rows:
-            bound_node_ids.append({
-                "tag_id": br["tag_id"],
-                "client_id": br["client_id"],
-                "client_host": br["client_host"],
-                "client_node_id": str(br["client_node_id"]),
-                "node_tag_ids": br["node_tag_ids"] or [],
-                "params": br["params"] or {},
-            })
-
-    return DeepSearchResult(
-        expanded_tag_ids=expanded_tag_ids,
-        bound_node_ids=bound_node_ids,
-    )
-
-
-@router.post("/tags/deep/nodes")
-async def search_deep_nodes(
-    search: DeepSearchRequest,
-    conn: Connection = Depends(get_db),
-):
-    expanded_tag_ids = list(search.tag_ids)
-
-    if search.include_descendants:
-        rows = await conn.fetch(
-            """
-            WITH RECURSIVE descendants AS (
-                SELECT id, parent_id FROM tags WHERE parent_id = ANY($1)
-                UNION ALL
-                SELECT t.id, t.parent_id FROM tags t
-                JOIN descendants d ON t.parent_id = d.id
-            )
-            SELECT DISTINCT id FROM descendants
-            UNION
-            SELECT unnest($1::int[])
-            """,
-            search.tag_ids,
-        )
-        expanded_tag_ids = sorted(set(r["id"] for r in rows))
-
-    bound_nodes = {}
-    if search.include_bound_nodes:
-        bound_rows = await conn.fetch(
-            """
-            SELECT rn.tag_id, rn.client_id, rn.client_node_id, rn.node_tag_ids, rn.params,
-                   c.host AS client_host
-            FROM registered_nodes rn
-            JOIN clients c ON c.id = rn.client_id
-            WHERE rn.node_tag_ids && $1::int[]
-            """,
-            expanded_tag_ids,
-        )
-        for br in bound_rows:
-            host = br["client_host"]
-            if host and host not in bound_nodes:
-                nodes = await fetch_tc_nodes_by_tags(
-                    host, expanded_tag_ids, mode="exact"
-                )
-                bound_nodes[host] = nodes
-
-    tc_results = {}
-    clients = await conn.fetch("SELECT id, host FROM clients WHERE host IS NOT NULL")
-    for client in clients:
-        host = client["host"]
-        if host:
-            nodes = await fetch_tc_nodes_by_tags(
-                host, expanded_tag_ids, mode="exact"
-            )
-            if nodes:
-                tc_results[host] = nodes
-
-    return {
-        "expanded_tag_ids": expanded_tag_ids,
-        "tc_results": tc_results,
-        "bound_nodes": bound_nodes,
-    }

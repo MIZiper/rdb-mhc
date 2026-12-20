@@ -134,65 +134,71 @@ async def would_create_cycle(
 
 
 async def sync_metahub_tags(conn: Connection) -> dict[str, int]:
-    """Replace TC's MetaHub mirror with a fresh snapshot.
+    """Mirror a MetaHub catalog snapshot into TC's local tag tables.
 
-    Renames, recategorization and re-parenting only update ``tag_catalog``;
-    ``node_tags`` assignments stay untouched. Tags missing from the snapshot
-    are retained as tombstones so historical items can still resolve names.
+    Rows are matched by the provider-owned stable ``external_ref`` rather than
+    the provider's numeric ids, so the same catalog can live alongside local
+    tags without id collisions. Renames, recategorization and re-parenting
+    only update ``tag_catalog``; ``node_tags`` assignments stay untouched.
+    Tags missing from the snapshot are retained as tombstones so historical
+    items can still resolve names.
     """
     snapshot = await metahub.fetch_snapshot()
     categories = snapshot.get("categories") or []
     tags = snapshot.get("tags") or []
 
-    category_ids = {int(c["id"]) for c in categories}
-    tag_ids = {int(t["id"]) for t in tags}
+    category_refs = {str(c["ref"]) for c in categories}
+    tag_refs = {str(t["ref"]) for t in tags}
 
     async with conn.transaction():
+        category_ids: dict[str, int] = {}
         for c in categories:
-            cid = int(c["id"])
-            await conn.execute(
+            ref = str(c["ref"])
+            row = await conn.fetchrow(
                 """
                 INSERT INTO tag_categories
-                    (id, provider_id, external_ref, name, state)
-                VALUES ($1, 'metahub', $2, $3, 'active')
-                ON CONFLICT (id) DO UPDATE
-                SET provider_id = 'metahub',
-                    external_ref = EXCLUDED.external_ref,
-                    name = EXCLUDED.name,
+                    (provider_id, external_ref, name, state)
+                VALUES ('metahub', $1, $2, 'active')
+                ON CONFLICT (provider_id, external_ref) DO UPDATE
+                SET name = EXCLUDED.name,
                     state = 'active',
                     updated_at = CURRENT_TIMESTAMP
+                RETURNING id
                 """,
-                cid,
-                f"metahub:category:{cid}",
+                ref,
                 c["name"],
             )
+            category_ids[ref] = row["id"]
 
+        tag_ids: dict[str, int] = {}
         for t in tags:
-            tid = int(t["id"])
-            category_id = t.get("category_id")
-            if category_id is not None and int(category_id) not in category_ids:
-                category_id = None
-            await conn.execute(
+            ref = str(t["ref"])
+            category_ref = t.get("category_ref")
+            local_category_id = (
+                category_ids.get(str(category_ref))
+                if category_ref in category_refs
+                else None
+            )
+            row = await conn.fetchrow(
                 """
                 INSERT INTO tag_catalog
-                    (id, provider_id, external_ref, category_id, name,
+                    (provider_id, external_ref, category_id, name,
                      exposed, state)
-                VALUES ($1, 'metahub', $2, $3, $4, $5, 'active')
-                ON CONFLICT (id) DO UPDATE
-                SET provider_id = 'metahub',
-                    external_ref = EXCLUDED.external_ref,
-                    category_id = EXCLUDED.category_id,
+                VALUES ('metahub', $1, $2, $3, $4, 'active')
+                ON CONFLICT (provider_id, external_ref) DO UPDATE
+                SET category_id = EXCLUDED.category_id,
                     name = EXCLUDED.name,
                     exposed = EXCLUDED.exposed,
                     state = 'active',
                     updated_at = CURRENT_TIMESTAMP
+                RETURNING id
                 """,
-                tid,
-                f"metahub:tag:{tid}",
-                category_id,
+                ref,
+                local_category_id,
                 t["name"],
                 bool(t.get("exposed", False)),
             )
+            tag_ids[ref] = row["id"]
 
         # Parent links are applied in a second pass so children can appear
         # before parents in the snapshot.
@@ -200,32 +206,34 @@ async def sync_metahub_tags(conn: Connection) -> dict[str, int]:
             "UPDATE tag_catalog SET parent_id = NULL WHERE provider_id = 'metahub'"
         )
         for t in tags:
-            parent_id = t.get("parent_id")
-            if parent_id is None or int(parent_id) not in tag_ids:
+            parent_ref = t.get("parent_ref")
+            if not parent_ref or str(parent_ref) not in tag_ids:
                 continue
-            tid = int(t["id"])
-            pid = int(parent_id)
-            if tid == pid:
+            local_id = tag_ids[str(t["ref"])]
+            parent_id = tag_ids[str(parent_ref)]
+            if local_id == parent_id:
                 continue
             await conn.execute(
                 "UPDATE tag_catalog SET parent_id = $1 WHERE id = $2",
-                pid,
-                tid,
+                parent_id,
+                local_id,
             )
 
         await conn.execute(
             """
             UPDATE tag_catalog SET state = 'deleted'
-            WHERE provider_id = 'metahub' AND NOT (id = ANY($1::int[]))
+            WHERE provider_id = 'metahub'
+              AND NOT (external_ref = ANY($1::text[]))
             """,
-            sorted(tag_ids),
+            sorted(tag_refs),
         )
         await conn.execute(
             """
             UPDATE tag_categories SET state = 'deleted'
-            WHERE provider_id = 'metahub' AND NOT (id = ANY($1::int[]))
+            WHERE provider_id = 'metahub'
+              AND NOT (external_ref = ANY($1::text[]))
             """,
-            sorted(category_ids),
+            sorted(category_refs),
         )
         await conn.execute(
             """
@@ -234,7 +242,9 @@ async def sync_metahub_tags(conn: Connection) -> dict[str, int]:
             ON CONFLICT (provider_id) DO UPDATE
             SET synced_at = CURRENT_TIMESTAMP, cursor = EXCLUDED.cursor
             """,
-            snapshot.get("cursor"),
+            str(snapshot.get("revision"))
+            if snapshot.get("revision") is not None
+            else snapshot.get("cursor"),
         )
 
     return {"categories": len(categories), "tags": len(tags)}

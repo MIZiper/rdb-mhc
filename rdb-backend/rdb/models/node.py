@@ -40,6 +40,21 @@ class RdbNodeMetaList(BaseModel):
     total: int
 
 
+class RdbNodeDeepSearchMetaRead(RdbNodeMetaRead):
+    tag_refs: list[str] = Field(default_factory=list)
+    via: str = "direct"
+    matched_tag_ids: list[int] = Field(default_factory=list)
+
+
+class RdbNodeDeepSearchList(BaseModel):
+    items: list[RdbNodeDeepSearchMetaRead]
+    total: int
+    matched_tag_ids: list[int] = Field(default_factory=list)
+    related_tag_ids: list[int] = Field(default_factory=list)
+    matched_tag_refs: list[str] = Field(default_factory=list)
+    related_tag_refs: list[str] = Field(default_factory=list)
+
+
 class NodeSourceUpdate(BaseModel):
     source_system: str = Field(..., min_length=1, max_length=50)
     source_id: str = Field(..., min_length=1, max_length=255)

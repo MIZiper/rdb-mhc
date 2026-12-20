@@ -37,7 +37,45 @@ def _url(path: str) -> str:
 
 
 async def fetch_snapshot() -> dict:
-    """Fetch the full tag catalog snapshot from MetaHub."""
-    resp = await get_client().get(_url("/api/tags/snapshot"), timeout=10.0)
+    """Fetch the tag catalog snapshot from MetaHub."""
+    params: dict[str, str] = {}
+    if settings.metahub_client:
+        params["client"] = settings.metahub_client
+    headers: dict[str, str] = {}
+    if settings.metahub_token:
+        headers["Authorization"] = f"Bearer {settings.metahub_token}"
+    resp = await get_client().get(
+        _url("/api/tags/snapshot"),
+        params=params,
+        headers=headers,
+        timeout=10.0,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+async def deep_search(
+    tag_refs: list[str],
+    *,
+    include_descendants: bool = True,
+    include_bound: bool = True,
+    include_related: bool = True,
+    authorization: str | None = None,
+) -> dict:
+    """Ask MetaHub for tag/binding relations; TC loads the actual items."""
+    headers: dict[str, str] = {}
+    if authorization:
+        headers["Authorization"] = authorization
+    resp = await get_client().post(
+        _url("/api/search/deep"),
+        json={
+            "tag_refs": tag_refs,
+            "include_descendants": include_descendants,
+            "include_bound": include_bound,
+            "include_related": include_related,
+        },
+        headers=headers,
+        timeout=10.0,
+    )
     resp.raise_for_status()
     return resp.json()

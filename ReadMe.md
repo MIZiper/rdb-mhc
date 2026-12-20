@@ -54,11 +54,45 @@ uv run uvicorn --port=8030 tc.main:app
 RDB and standalone TC share the same `5430/8030/5130` ports, so run only one
 at a time. The root `.vscode/tasks.json` exposes the `TC` task for this mode.
 
+## MetaHub
+
+MetaHub is the optional shared tag catalog service. It applies its schema on
+startup and uses the shared Keycloak convention (`KEYCLOAK_*`, realm `master`,
+client `miz`) or the local dev identity:
+
+```bash
+cd mh-backend
+MH_AUTH_DISABLED=true POSTGRES_PORT=5433 \
+  uv run uvicorn --port=8033 metahub.main:app
+
+# In another terminal, from the repository root
+VITE_API_PORT=8033 pnpm --filter @mizip/metahub run dev --port 5133
+```
+
+Roles: `metahub:edit` manages categories/tags/bindings; `tap:admin` manages
+clients and deletions. Configure TC to mirror MetaHub with:
+
+```bash
+TC_TAG_PROVIDER=metahub TC_METAHUB=localhost:8033 \
+TC_METAHUB_CLIENT=pv TC_METAHUB_TOKEN=<METAHUB_SYNC_TOKEN> \
+  uv run uvicorn --port=8030 tc.main:app
+```
+
+`TC_METAHUB_CLIENT` scopes the mirrored catalog to one client key. TC mirrors
+by stable refs (`metahub:tag:<uuid>` / `metahub:category:<uuid>`), only exposes
+selectable tags marked `exposed`, and can refresh from the tag admin page.
+MetaHub deep search computes tag/binding relations only (`POST /api/search/deep`
+returns matched tags, related tags and bound node refs; it does not fetch item
+metadata). TC/RDB consume those relations through `POST /api/nodes/deep-search`
+and load/display their own visible items; tag search pages use this endpoint.
+See `docs/ARCHITECTURE.md` and each `mh-*/README.md`.
+
 ## Tests and CI
 
 Backend integration tests live in `tests/` and require PostgreSQL 18. They
-create TC and RDB schemas, then exercise the core item/review/tag API and the
-RDB typed-content, query/aggregate, push, source-link and frozen flows.
+create TC, RDB and MetaHub schemas, then exercise the core item/review/tag API,
+RDB typed-content/query/aggregate/push/source-link/frozen flows, and MetaHub
+auth/CRUD/snapshot/binding/deep-search plus TC mirror sync.
 
 ```bash
 # Example temporary PostgreSQL

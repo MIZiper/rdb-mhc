@@ -1,16 +1,14 @@
 import { createRouter } from "sv-router";
 import MainPage from "./pages/MainPage.svelte";
 import ClientAdmin from "./pages/ClientAdmin.svelte";
-import RegisteredNodes from "./pages/RegisteredNodes.svelte";
-import RegisteredNodeDetail from "./pages/RegisteredNodeDetail.svelte";
 import ClientList from "./pages/ClientList.svelte";
-import TagsSelector from "./lib/TagsSelector.svelte";
+import RegisteredNodes from "./pages/RegisteredNodes.svelte";
+import DeepSearchPage from "./pages/DeepSearchPage.svelte";
 
 export const router = createRouter({
-    '/': MainPage,
-    '/admin/:id': ClientAdmin,
-    '/nodes': RegisteredNodes,
-    '/registered/:tag_id/:tag_str': RegisteredNodeDetail,
-    '/clients': ClientList,
-    '/dev-test': TagsSelector,
-})
+    "/": MainPage,
+    "/clients": ClientList,
+    "/clients/:id": ClientAdmin,
+    "/bindings": RegisteredNodes,
+    "/search": DeepSearchPage,
+});

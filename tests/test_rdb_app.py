@@ -414,3 +414,39 @@ def test_rdb_edit_any_and_frozen_metadata(isolated_rdb) -> None:
         ).status_code
         == 403
     )
+
+
+def test_rdb_deep_search_returns_enriched_metadata(isolated_rdb) -> None:
+    client = isolated_rdb
+    use_user(client, "alice", [ROLE_CREATE, ROLE_EDIT_ANY])
+    category = client.post("/api/tags/categories", json={"name": "Deep"}).json()
+    tag = client.post(
+        "/api/tags",
+        json={
+            "name": "Deep tag",
+            "category_id": category["id"],
+            "parent_id": None,
+            "exposed": True,
+        },
+    ).json()
+    node = client.post(
+        "/api/nodes/",
+        json={
+            "title": "RDB deep item",
+            "description": "displayed by RDB",
+            "tag_ids": [tag["id"]],
+            "visibility": "public",
+        },
+    ).json()
+    res = client.post(
+        "/api/nodes/deep-search", json={"tag_ids": [tag["id"]]}
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["matched_tag_ids"] == [tag["id"]]
+    item = next(entry for entry in body["items"] if entry["id"] == node["id"])
+    assert item["via"] == "direct"
+    assert item["matched_tag_ids"] == [tag["id"]]
+    assert "data_type" in item
+    assert "source_system" in item
+    assert "frozen" in item

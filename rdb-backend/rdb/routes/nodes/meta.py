@@ -6,7 +6,7 @@ from typing import Optional
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from asyncpg.connection import Connection
 
 from tc.auth.permissions import (
@@ -19,10 +19,20 @@ from tc.auth.permissions import (
 )
 from tc.auth.provider import get_current_user, get_optional_user
 from tc.db.connection import get_db
-from tc.models import NodeCreate, NodeUpdate
+from tc.models import NodeCreate, NodeDeepSearchRequest, NodeUpdate
+from tc.services.deep_search import (
+    fetch_deep_search_rows,
+    load_tag_refs,
+    resolve_deep_search,
+)
 from tc.services.nodes import load_tags_map, visibility_clause
 from tc.services.tags import expand_tag_ids
-from rdb.models.node import RdbNodeMetaList, RdbNodeMetaRead
+from rdb.models.node import (
+    RdbNodeDeepSearchList,
+    RdbNodeDeepSearchMetaRead,
+    RdbNodeMetaList,
+    RdbNodeMetaRead,
+)
 from rdb.services.nodes import RDB_NODE_COLUMNS, RDB_NODE_FROM, row_to_rdb_meta
 
 router = APIRouter(prefix="/nodes")
@@ -149,6 +159,57 @@ async def search_nodes_by_tags(
     return RdbNodeMetaList(
         items=[row_to_rdb_meta(row, row["tag_ids"]) for row in rows],
         total=len(rows),
+    )
+
+
+@router.post("/deep-search", response_model=RdbNodeDeepSearchList)
+async def deep_search_nodes(
+    body: NodeDeepSearchRequest,
+    request: Request,
+    conn: Connection = Depends(get_db),
+    limit: int = Query(100, ge=1, le=100),
+    user=Depends(get_optional_user),
+):
+    resolution = await resolve_deep_search(
+        conn,
+        body.tag_ids,
+        include_descendants=body.include_descendants,
+        include_bound=body.include_bound,
+        include_related=body.include_related,
+        authorization=request.headers.get("authorization"),
+    )
+    rows = await fetch_deep_search_rows(
+        conn,
+        user,
+        resolution,
+        limit=limit,
+        select_columns=RDB_NODE_COLUMNS,
+        from_clause=RDB_NODE_FROM,
+        extra_group_by=(
+            "d.data_type, s.source_system, s.source_id, s.source_part, "
+            "s.source_url, s.source_linked_at, s.source_linked_by"
+        ),
+    )
+    all_tag_ids = sorted({tag_id for row in rows for tag_id in row.tag_ids})
+    refs = await load_tag_refs(conn, all_tag_ids)
+    items = []
+    for entry in rows:
+        base = row_to_rdb_meta(entry.row, entry.tag_ids)
+        items.append(
+            RdbNodeDeepSearchMetaRead(
+                **base.model_dump(),
+                tag_refs=[refs[tag_id] for tag_id in entry.tag_ids if tag_id in refs],
+                via=entry.via,
+                matched_tag_ids=entry.matched_tag_ids,
+            )
+        )
+    return RdbNodeDeepSearchList(
+        items=items,
+        total=len(items),
+        matched_tag_ids=resolution.matched_tag_ids,
+        related_tag_ids=resolution.related_tag_ids,
+        matched_tag_refs=resolution.matched_tag_refs,
+        related_tag_refs=resolution.related_tag_refs,
     )
 
 
