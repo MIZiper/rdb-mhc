@@ -38,4 +38,6 @@ rdb-frontend     ──depends on──▶  tc-frontend     (@mizip/tc, publisha
    - 后端改为完整校验的目录 CRUD（分类/标签/父子关系循环与同级重名校验、依赖安全删除）和启动时幂等 schema。
    - 标签目录快照升级为稳定 ref 协议（`metahub:category:<uuid>` / `metahub:tag:<uuid>`、revision、client 过滤、`exposed`）；TC 按 `(provider_id, external_ref)` 镜像，支持 `TC_METAHUB_CLIENT`/`TC_METAHUB_TOKEN`，选择器只展示 exposed 标签，管理页支持手动 Sync now。
    - MetaHub `POST /api/search/deep` 只计算关系（matched tags、related tags、bound node refs），不调用下游、不获取 item 元数据；TC 新增 `POST /api/nodes/deep-search` 消费 MetaHub 关系结果并加载本地可见 item（RDB 覆盖为 RDB 富元数据），标签搜索页面改用该接口展示结果。
+   - Binding 不保存 link；客户端增加 `ui_url`，节点链接由 `{ui_url}/items/{node_id}` 生成。Binding 的 title/description/node tags 缓存自 client 的 `GET /api/nodes/{id}/display`，创建/换节点时尝试拉取，支持 `POST /api/bindings/{id}/refresh` 手动刷新；MetaHub 新增 `/tags/:ref` 标签详情页。
+   - TC/RDB 在 ResourceItem 的标签 chip 旁提供到 MetaHub `/tags/:ref` 的跳转（由 `TC_METAHUB_UI` 配置），Tags 管理页标签名也直接跳转 MetaHub；标签搜索页不再重复显示跳转按钮，也不向 MetaHub 查询绑定信息，绑定状态、缓存 description/tags 和节点链接全部在 MetaHub 标签详情页展示。
    - MetaHub 前端改为列表式管理（客户/分类/标签/绑定/深度检索），移除 graph 编辑器和草稿式页面。

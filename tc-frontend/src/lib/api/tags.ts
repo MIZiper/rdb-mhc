@@ -30,6 +30,7 @@ export function constructTagsById(
         id,
         name: cache[id]?.name ?? `@${id}`,
         parent_id: cache[id]?.parent_id ?? null,
+        ref: cache[id]?.ref,
     }));
 }
 

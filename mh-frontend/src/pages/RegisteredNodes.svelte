@@ -23,10 +23,10 @@
         getCategories,
         getClients,
         getTags,
+        refreshBinding,
         updateBinding,
     } from "../lib/api";
     import { auth } from "../lib/auth.svelte";
-    import TagChecklist from "../lib/TagChecklist.svelte";
     import type { Binding, Category, Client, Tag } from "../lib/types";
 
     let bindings: Binding[] = $state([]);
@@ -38,15 +38,13 @@
     let message = $state("");
     let filterClientId: number | null = $state(null);
     let filterTagId: number | null = $state(null);
+    let refreshingId: number | null = $state(null);
 
     let modalOpen = $state(false);
     let editing: Binding | null = $state(null);
     let formClientId: number | null = $state(null);
     let formTagId: number | null = $state(null);
     let formNodeId = $state("");
-    let formNodeTagIds: number[] = $state([]);
-    let formDescription = $state("");
-    let formLink = $state("");
     let modalError = $state("");
     let saving = $state(false);
 
@@ -54,12 +52,6 @@
         Object.fromEntries(tags.map((tag) => [tag.id, tag])) as Record<
             number,
             Tag
-        >,
-    );
-    const clientById = $derived(
-        Object.fromEntries(clients.map((client) => [client.id, client])) as Record<
-            number,
-            Client
         >,
     );
     const clientCategoryIds = $derived(
@@ -71,16 +63,6 @@
                       .map((category) => category.id),
               ),
     );
-    const formCategories = $derived(
-        formClientId == null
-            ? categories
-            : categories.filter((category) => category.client_id === formClientId),
-    );
-    const formTags = $derived(
-        formClientId == null
-            ? tags
-            : tags.filter((tag) => clientCategoryIds?.has(tag.category_id)),
-    );
     const tagOptions = $derived(
         formClientId == null
             ? tags
@@ -89,6 +71,11 @@
 
     function tagName(id: number): string {
         return tagById[id]?.name ?? `#${id}`;
+    }
+
+    function formatTime(value: string | null): string {
+        if (!value) return "Never";
+        return new Date(value).toLocaleString();
     }
 
     async function load() {
@@ -121,9 +108,6 @@
         formClientId = clients[0]?.id ?? null;
         formTagId = null;
         formNodeId = "";
-        formNodeTagIds = [];
-        formDescription = "";
-        formLink = "";
         modalError = "";
         modalOpen = true;
     }
@@ -133,9 +117,6 @@
         formClientId = binding.client_id;
         formTagId = binding.tag_id;
         formNodeId = binding.client_node_id;
-        formNodeTagIds = [...binding.node_tag_ids];
-        formDescription = binding.description ?? "";
-        formLink = binding.link ?? "";
         modalError = "";
         modalOpen = true;
     }
@@ -161,16 +142,18 @@
                 tag_id: formTagId,
                 client_id: formClientId,
                 client_node_id: formNodeId.trim(),
-                node_tag_ids: formNodeTagIds,
-                description: formDescription.trim() || null,
-                link: formLink.trim() || null,
             };
+            let saved: Binding;
             if (editing) {
-                await updateBinding(editing.id, payload);
+                saved = await updateBinding(editing.id, payload);
                 message = "Updated binding";
             } else {
-                await createBinding(payload);
+                saved = await createBinding(payload);
                 message = "Created binding";
+            }
+            if (!saved.info_updated_at) {
+                message +=
+                    " (node info could not be fetched from the client; use Refresh later)";
             }
             closeModal();
             await load();
@@ -178,6 +161,23 @@
             modalError = e.message || "Failed to save binding";
         } finally {
             saving = false;
+        }
+    }
+
+    async function refresh(binding: Binding) {
+        refreshingId = binding.id;
+        error = "";
+        message = "";
+        try {
+            const updated = await refreshBinding(binding.id);
+            bindings = bindings.map((entry) =>
+                entry.id === updated.id ? updated : entry,
+            );
+            message = `Refreshed node info for binding #${binding.id}`;
+        } catch (e: any) {
+            error = e.message || "Failed to refresh node info";
+        } finally {
+            refreshingId = null;
         }
     }
 
@@ -202,7 +202,8 @@
         <div>
             <h4 class="mb-0">Bindings</h4>
             <p class="text-muted small mb-0">
-                Tags linked to concrete downstream nodes.
+                Tags linked to downstream nodes. Description and tags are cached
+                from the client instance and can be refreshed manually.
             </p>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
@@ -256,10 +257,10 @@
                     <tr>
                         <th>Tag</th>
                         <th>Client</th>
-                        <th>Node UUID</th>
-                        <th>Node tags</th>
-                        <th>Description</th>
-                        <th>Link</th>
+                        <th>Node</th>
+                        <th>Description (cached)</th>
+                        <th>Node tags (cached)</th>
+                        <th>Info updated</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -267,16 +268,47 @@
                     {#each bindings as binding (binding.id)}
                         <tr>
                             <td class="fw-semibold">
-                                {tagName(binding.tag_id)}
+                                <a
+                                    href={`/tags/${encodeURIComponent(binding.tag_ref)}`}
+                                >
+                                    {tagName(binding.tag_id)}
+                                </a>
+                            </td>
+                            <td>{binding.client_name}</td>
+                            <td>
+                                <div>
+                                    <code title={binding.client_node_id}>
+                                        {binding.client_node_id.slice(0, 8)}...
+                                    </code>
+                                </div>
+                                {#if binding.node_url}
+                                    <a
+                                        href={binding.node_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        class="small"
+                                    >
+                                        Open node ↗
+                                    </a>
+                                {/if}
                             </td>
                             <td>
-                                {clientById[binding.client_id]?.name ??
-                                    `#${binding.client_id}`}
-                            </td>
-                            <td>
-                                <code title={binding.client_node_id}>
-                                    {binding.client_node_id.slice(0, 8)}...
-                                </code>
+                                {#if binding.node_title}
+                                    <div class="fw-semibold small">
+                                        {binding.node_title}
+                                    </div>
+                                {/if}
+                                {#if binding.description}
+                                    <div class="small text-muted">
+                                        {binding.description}
+                                    </div>
+                                {:else if !binding.info_updated_at}
+                                    <span class="text-warning small">
+                                        Not fetched yet
+                                    </span>
+                                {:else}
+                                    <span class="text-muted">—</span>
+                                {/if}
                             </td>
                             <td>
                                 {#each binding.node_tag_ids as tagId (tagId)}
@@ -291,25 +323,25 @@
                                     <span class="text-muted small">None</span>
                                 {/if}
                             </td>
-                            <td>{binding.description || "—"}</td>
-                            <td>
-                                {#if binding.link}
-                                    <a
-                                        href={binding.link}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        Open
-                                    </a>
-                                {:else}
-                                    <span class="text-muted">—</span>
-                                {/if}
+                            <td class="small text-muted">
+                                {formatTime(binding.info_updated_at)}
                             </td>
                             <td class="text-end text-nowrap">
                                 {#if auth.canEdit}
                                     <Button
                                         size="sm"
+                                        color="info"
+                                        disabled={refreshingId === binding.id}
+                                        onclick={() => refresh(binding)}
+                                    >
+                                        {refreshingId === binding.id
+                                            ? "Refreshing..."
+                                            : "Refresh"}
+                                    </Button>
+                                    <Button
+                                        size="sm"
                                         color="secondary"
+                                        class="ms-1"
                                         onclick={() => openEdit(binding)}
                                     >
                                         Edit
@@ -334,7 +366,7 @@
     {/if}
 </Container>
 
-<Modal isOpen={modalOpen} toggle={closeModal} size="lg">
+<Modal isOpen={modalOpen} toggle={closeModal}>
     <ModalHeader>
         {editing ? "Edit Binding" : "Add Binding"}
     </ModalHeader>
@@ -352,13 +384,10 @@
                 onchange={() => {
                     if (
                         formTagId != null &&
-                        !formTags.some((tag) => tag.id === formTagId)
+                        !tagOptions.some((tag) => tag.id === formTagId)
                     ) {
                         formTagId = null;
                     }
-                    formNodeTagIds = formNodeTagIds.filter((id) =>
-                        formTags.some((tag) => tag.id === id),
-                    );
                 }}
             >
                 {#each clients as client (client.id)}
@@ -391,32 +420,10 @@
                 bind:value={formNodeId}
                 disabled={saving}
             />
-        </FormGroup>
-        <FormGroup>
-            <Label>Tags attached to the bound node</Label>
-            <TagChecklist
-                tags={formTags}
-                categories={formCategories}
-                selected={formNodeTagIds}
-                onchange={(ids) => (formNodeTagIds = ids)}
-            />
-        </FormGroup>
-        <FormGroup>
-            <Label for="binding-description">Description</Label>
-            <Input
-                id="binding-description"
-                bind:value={formDescription}
-                disabled={saving}
-            />
-        </FormGroup>
-        <FormGroup>
-            <Label for="binding-link">Link</Label>
-            <Input
-                id="binding-link"
-                placeholder="https://..."
-                bind:value={formLink}
-                disabled={saving}
-            />
+            <div class="form-text">
+                Description and node tags are fetched from the client instance
+                when the binding is created, and can be refreshed later.
+            </div>
         </FormGroup>
     </ModalBody>
     <ModalFooter>

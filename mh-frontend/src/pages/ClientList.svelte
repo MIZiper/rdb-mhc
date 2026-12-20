@@ -34,6 +34,7 @@
     let keyDraft = $state("");
     let nameDraft = $state("");
     let hostDraft = $state("");
+    let uiUrlDraft = $state("");
     let modalError = $state("");
     let saving = $state(false);
 
@@ -54,6 +55,7 @@
         keyDraft = "";
         nameDraft = "";
         hostDraft = "";
+        uiUrlDraft = "";
         modalError = "";
         modalOpen = true;
     }
@@ -63,6 +65,7 @@
         keyDraft = client.key;
         nameDraft = client.name;
         hostDraft = client.host ?? "";
+        uiUrlDraft = client.ui_url ?? "";
         modalError = "";
         modalOpen = true;
     }
@@ -84,6 +87,7 @@
                 key: keyDraft.trim(),
                 name: nameDraft.trim(),
                 host: hostDraft.trim() || null,
+                ui_url: uiUrlDraft.trim() || null,
             };
             if (editing) {
                 await updateClient(editing.id, payload);
@@ -157,7 +161,8 @@
                     <tr>
                         <th>Name</th>
                         <th>Key</th>
-                        <th>Downstream host</th>
+                        <th>Downstream API host</th>
+                        <th>TC UI URL</th>
                         <th class="text-end">Categories</th>
                         <th class="text-end">Tags</th>
                         <th class="text-end">Bindings</th>
@@ -174,6 +179,13 @@
                                     <code>{client.host}</code>
                                 {:else}
                                     <span class="text-muted">Not set</span>
+                                {/if}
+                            </td>
+                            <td>
+                                {#if client.ui_url}
+                                    <code>{client.ui_url}</code>
+                                {:else}
+                                    <span class="text-muted">Uses host</span>
                                 {/if}
                             </td>
                             <td class="text-end">{client.category_count}</td>
@@ -237,13 +249,26 @@
             <Input id="client-name" bind:value={nameDraft} disabled={saving} />
         </FormGroup>
         <FormGroup>
-            <Label for="client-host">Downstream TC host</Label>
+            <Label for="client-host">Downstream TC API host</Label>
             <Input
                 id="client-host"
                 placeholder="http://localhost:8030"
                 bind:value={hostDraft}
                 disabled={saving}
             />
+        </FormGroup>
+        <FormGroup>
+            <Label for="client-ui-url">TC node page base URL</Label>
+            <Input
+                id="client-ui-url"
+                placeholder="http://localhost:5130"
+                bind:value={uiUrlDraft}
+                disabled={saving}
+            />
+            <div class="form-text">
+                Used for direct links to {`{base}/items/{node_id}`}. Falls back
+                to the API host when empty.
+            </div>
         </FormGroup>
     </ModalBody>
     <ModalFooter>

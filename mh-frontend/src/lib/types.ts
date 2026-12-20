@@ -3,6 +3,7 @@ export interface Client {
     key: string;
     name: string;
     host: string | null;
+    ui_url: string | null;
     category_count: number;
     tag_count: number;
     binding_count: number;
@@ -35,11 +36,17 @@ export interface Tag {
 export interface Binding {
     id: number;
     tag_id: number;
+    tag_ref: string;
     client_id: number;
+    client_key: string;
+    client_name: string;
     client_node_id: string;
-    node_tag_ids: number[];
+    node_url: string | null;
+    node_title: string | null;
     description: string | null;
-    link: string | null;
+    node_tag_ids: number[];
+    node_tag_refs: string[];
+    info_updated_at: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -60,6 +67,7 @@ export interface BoundNodeRelation {
     client_key: string;
     client_name: string;
     node_id: string;
+    node_url: string | null;
     matched_tag_refs: string[];
     related_tag_refs: string[];
     binding_ids: number[];

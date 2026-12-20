@@ -28,6 +28,8 @@ from tc.models import (
     NodeDeepSearchList,
     NodeDeepSearchMetaRead,
     NodeDeepSearchRequest,
+    NodeDisplayRead,
+    NodeDisplayTag,
     NodeMetaList,
     NodeMetaRead,
     NodeStatusUpdate,
@@ -304,6 +306,46 @@ async def deep_search_nodes(
         related_tag_ids=resolution.related_tag_ids,
         matched_tag_refs=resolution.matched_tag_refs,
         related_tag_refs=resolution.related_tag_refs,
+    )
+
+
+@router.get("/{node_id}/display", response_model=NodeDisplayRead)
+async def get_node_display(
+    node_id: UUID,
+    conn: Connection = Depends(get_db),
+    user=Depends(get_optional_user),
+):
+    """Lightweight node summary with tag refs, used by MetaHub bindings."""
+    row = await conn.fetchrow(
+        """
+        SELECT id, title, description, status, visibility, updated_at, creator_sub
+        FROM nodes WHERE id = $1
+        """,
+        node_id,
+    )
+    if row is None or not _can_see_row(row, user):
+        raise HTTPException(status_code=404, detail="Node not found")
+    tag_rows = await conn.fetch(
+        """
+        SELECT t.id, t.name, t.external_ref AS ref
+        FROM node_tags nt
+        JOIN tag_catalog t ON t.id = nt.tag_id
+        WHERE nt.node_id = $1
+        ORDER BY t.id
+        """,
+        node_id,
+    )
+    return NodeDisplayRead(
+        id=row["id"],
+        title=row["title"],
+        description=row["description"],
+        status=row["status"],
+        visibility=row["visibility"],
+        updated_at=row["updated_at"],
+        tags=[
+            NodeDisplayTag(id=tag["id"], ref=tag["ref"], name=tag["name"])
+            for tag in tag_rows
+        ],
     )
 
 

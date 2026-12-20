@@ -97,7 +97,7 @@ async def resolve_tags(tag_ids: list[int] = Body(...), conn: Connection = Depend
         return []
     rows = await conn.fetch(
         """
-        SELECT id, name, parent_id
+        SELECT id, name, parent_id, external_ref
         FROM tag_catalog
         WHERE id = ANY($1::int[])
         ORDER BY id
@@ -105,7 +105,12 @@ async def resolve_tags(tag_ids: list[int] = Body(...), conn: Connection = Depend
         tag_ids,
     )
     return [
-        TagResolved(id=r["id"], name=r["name"], parent_id=r["parent_id"])
+        TagResolved(
+            id=r["id"],
+            name=r["name"],
+            parent_id=r["parent_id"],
+            ref=r["external_ref"],
+        )
         for r in rows
     ]
 

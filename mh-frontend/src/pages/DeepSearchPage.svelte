@@ -228,6 +228,18 @@
                                                 <td>{node.client_name}</td>
                                                 <td>
                                                     <code>{node.node_id}</code>
+                                                    {#if node.node_url}
+                                                        <div>
+                                                            <a
+                                                                href={node.node_url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                class="small"
+                                                            >
+                                                                Open node ↗
+                                                            </a>
+                                                        </div>
+                                                    {/if}
                                                 </td>
                                                 <td>
                                                     {#each tagNamesForRefs(

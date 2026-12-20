@@ -23,6 +23,7 @@ export { getConfig } from "./lib/utils/env";
 export {
     request,
     postJson,
+    fetchAppConfig,
     getNodeState,
     updateNodeState,
     fetchTagsInfo,
@@ -36,7 +37,11 @@ export {
     updateTag,
     deleteTag,
 } from "./lib/api";
-export type { NodeState, TagWrite } from "./lib/api";
+export type {
+    AppConfig,
+    NodeState,
+    TagWrite,
+} from "./lib/api";
 
 export { useNodeList } from "./lib/useNodeList.svelte";
 export {

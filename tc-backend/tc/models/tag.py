@@ -48,3 +48,4 @@ class TagResolved(BaseModel):
     id: int
     name: str
     parent_id: Optional[int] = None
+    ref: Optional[str] = None

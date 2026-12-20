@@ -65,12 +65,24 @@ def _row_get(row, key: str, default=None):
     return row[key] if key in row.keys() else default
 
 
+def node_url(
+    host: Optional[str], ui_url: Optional[str], node_id: Any
+) -> Optional[str]:
+    base = (ui_url or host or "").strip().rstrip("/")
+    if not base:
+        return None
+    if not base.startswith(("http://", "https://")):
+        base = f"http://{base}"
+    return f"{base}/items/{node_id}"
+
+
 def client_from_row(row) -> ClientRead:
     return ClientRead(
         id=row["id"],
         key=row["key"],
         name=row["name"],
         host=row["host"],
+        ui_url=_row_get(row, "ui_url"),
         category_count=int(_row_get(row, "category_count", 0) or 0),
         tag_count=int(_row_get(row, "tag_count", 0) or 0),
         binding_count=int(_row_get(row, "binding_count", 0) or 0),

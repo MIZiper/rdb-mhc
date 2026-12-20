@@ -52,13 +52,19 @@ export function createClient(body: {
     key: string;
     name: string;
     host: string | null;
+    ui_url: string | null;
 }): Promise<Client> {
     return api("/api/clients", json("POST", body));
 }
 
 export function updateClient(
     id: number,
-    body: { key?: string; name?: string; host?: string | null },
+    body: {
+        key?: string;
+        name?: string;
+        host?: string | null;
+        ui_url?: string | null;
+    },
 ): Promise<Client> {
     return api(`/api/clients/${id}`, json("PATCH", body));
 }
@@ -127,11 +133,13 @@ export function deleteTag(id: number): Promise<{ status: string }> {
 export function getBindings(params?: {
     client_id?: number;
     tag_id?: number;
+    tag_ref?: string;
 }): Promise<BindingList> {
     const query = new URLSearchParams();
     if (params?.client_id != null)
         query.set("client_id", String(params.client_id));
     if (params?.tag_id != null) query.set("tag_id", String(params.tag_id));
+    if (params?.tag_ref) query.set("tag_ref", params.tag_ref);
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return api(`/api/bindings${suffix}`);
 }
@@ -140,9 +148,6 @@ export function createBinding(body: {
     tag_id: number;
     client_id: number;
     client_node_id: string;
-    node_tag_ids: number[];
-    description: string | null;
-    link: string | null;
 }): Promise<Binding> {
     return api("/api/bindings", json("POST", body));
 }
@@ -153,12 +158,13 @@ export function updateBinding(
         tag_id?: number;
         client_id?: number;
         client_node_id?: string;
-        node_tag_ids?: number[];
-        description?: string | null;
-        link?: string | null;
     },
 ): Promise<Binding> {
     return api(`/api/bindings/${id}`, json("PATCH", body));
+}
+
+export function refreshBinding(id: number): Promise<Binding> {
+    return api(`/api/bindings/${id}/refresh`, { method: "POST" });
 }
 
 export function deleteBinding(id: number): Promise<{ status: string }> {

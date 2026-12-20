@@ -10,6 +10,7 @@ from metahub.api.search import router as search_router
 from metahub.api.tags import router as tags_router
 from metahub.db import connection
 from metahub.db.schema import ensure_schema
+from metahub.services.node_info import close_client as close_node_info_client
 
 
 def create_app() -> FastAPI:
@@ -21,6 +22,7 @@ def create_app() -> FastAPI:
                 await ensure_schema(conn)
         yield
         await connection.close_pool()
+        await close_node_info_client()
 
     app = FastAPI(lifespan=lifespan)
 

@@ -406,3 +406,66 @@ def test_tc_deep_search_uses_metahub_relations_and_loads_local_items(
     assert by_id[bound_uuid]["via"] == "bound"
     assert by_id[bound_uuid]["title"] == "Bound item"
     assert by_id[bound_uuid]["tag_refs"] == []
+
+
+def test_tc_node_display_returns_tags_and_refs(isolated_core, monkeypatch) -> None:
+    client = isolated_core
+    tags_service, _ = asyncio.run(_setup_sync(monkeypatch))
+
+    async def seed_tags():
+        conn = await _connect()
+        try:
+            await tags_service.sync_metahub_tags(conn)
+            rows = await conn.fetch(
+                """
+                SELECT external_ref, id FROM tag_catalog
+                WHERE provider_id = 'metahub' AND state = 'active'
+                """
+            )
+            return {row["external_ref"]: row["id"] for row in rows}
+        finally:
+            await conn.close()
+
+    local_ids = asyncio.run(seed_tags())
+    root_id = local_ids["metahub:tag:root-a"]
+    child_id = local_ids["metahub:tag:child-a"]
+
+    import tc.routes.nodes.meta as meta_route
+    import tc.services.tags as tags_service_module
+
+    monkeypatch.setattr(tags_service_module, "current_provider", lambda: "metahub")
+    monkeypatch.setattr(meta_route, "current_provider", lambda: "metahub")
+
+    use_user(client, "alice", [ROLE_CREATE])
+    node = client.post(
+        "/api/nodes/",
+        json={
+            "title": "Display node",
+            "description": "Display description",
+            "tag_ids": [root_id, child_id],
+            "visibility": "public",
+        },
+    ).json()
+
+    display = client.get(f"/api/nodes/{node['id']}/display")
+    assert display.status_code == 200, display.text
+    body = display.json()
+    assert body["title"] == "Display node"
+    assert body["description"] == "Display description"
+    assert {tag["ref"] for tag in body["tags"]} == {
+        "metahub:tag:root-a",
+        "metahub:tag:child-a",
+    }
+
+    # Visibility rules still apply to the display endpoint.
+    private = client.post(
+        "/api/nodes/",
+        json={
+            "title": "Private display node",
+            "description": "hidden",
+            "tag_ids": [child_id],
+            "visibility": "private",
+        },
+    ).json()
+    use_user(client, "bob", [])
+    assert client.get(f"/api/nodes/{private['id']}/display").status_code == 404

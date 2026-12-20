@@ -31,12 +31,25 @@ routes enforce them. The frontend reads `/api/config` for UI hints only.
 ## API overview
 
 - `GET /api/config`
-- `/api/clients` — client CRUD (`tap:admin` writes)
+- `/api/clients` — client CRUD (`tap:admin` writes), including `ui_url` for node-page links
 - `/api/categories`, `/api/clients/{id}/categories` — category CRUD
 - `/api/tags`, `/api/tags/categories/{category_id}/tags` — tag CRUD
 - `/api/tags/snapshot?client=<key>` — versioned catalog snapshot for TC mirrors
 - `/api/bindings` — tag-to-downstream-node bindings
+- `POST /api/bindings/{id}/refresh` — re-fetch cached node info from the client
 - `POST /api/search/deep` — compute matched tags, one-hop related tags and bound node relations
+
+## Bindings
+
+A binding stores `tag_id`, `client_id`, `client_node_id` and a cache of node
+information fetched from the client's `GET /api/nodes/{id}/display` endpoint:
+`node_title`, `description`, `node_tag_ids`, and `info_updated_at`. There is no
+manual description/link input. Creation attempts to fetch the node info
+(forwarding the caller's `Authorization`); failure does not block creation and
+the cache can be refreshed manually through `POST /api/bindings/{id}/refresh`.
+`node_url` is built from the client's `ui_url` (falling back to `host`) plus
+`/items/{node_id}`. The cached node tags are what deep search uses for one-hop
+related tags until the next refresh.
 
 ## Snapshot contract
 

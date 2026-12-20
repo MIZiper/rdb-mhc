@@ -20,7 +20,7 @@ from metahub.models.search import (
     DeepSearchResponse,
     SearchTag,
 )
-from metahub.services.catalog import tag_ref
+from metahub.services.catalog import node_url, tag_ref
 
 router = APIRouter(prefix="/search")
 
@@ -130,11 +130,15 @@ async def deep_search(
     if not body.include_bound or not body.include_related:
         related_ids = set()
 
-    client_rows = await conn.fetch("SELECT id, key, name FROM clients ORDER BY id")
+    client_rows = await conn.fetch(
+        "SELECT id, key, name, host, ui_url FROM clients ORDER BY id"
+    )
     clients = {
         int(row["id"]): {
             "key": row["key"],
             "name": row["name"],
+            "host": row["host"],
+            "ui_url": row["ui_url"],
         }
         for row in client_rows
     }
@@ -150,6 +154,7 @@ async def deep_search(
                 client_key=client["key"],
                 client_name=client["name"],
                 node_id=node_id,
+                node_url=node_url(client["host"], client["ui_url"], node_id),
                 matched_tag_refs=sorted(item["matched_tag_refs"]),
                 related_tag_refs=sorted(item["related_tag_refs"]),
                 binding_ids=sorted(item["binding_ids"]),

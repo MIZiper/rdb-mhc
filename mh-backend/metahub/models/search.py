@@ -24,6 +24,7 @@ class BoundNodeRelation(BaseModel):
     client_key: str
     client_name: str
     node_id: str
+    node_url: Optional[str] = None
     matched_tag_refs: list[str] = Field(default_factory=list)
     related_tag_refs: list[str] = Field(default_factory=list)
     binding_ids: list[int] = Field(default_factory=list)

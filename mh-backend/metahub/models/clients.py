@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 _CLIENT_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
-def _normalize_host(value: Optional[str]) -> Optional[str]:
+def _normalize_url(value: Optional[str]) -> Optional[str]:
     if value is None:
         return None
     value = value.strip()
@@ -24,6 +24,7 @@ class ClientCreate(BaseModel):
     key: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=255)
     host: Optional[str] = None
+    ui_url: Optional[str] = None
 
     @field_validator("key")
     @classmethod
@@ -44,13 +45,19 @@ class ClientCreate(BaseModel):
     @field_validator("host")
     @classmethod
     def validate_host(cls, value: Optional[str]) -> Optional[str]:
-        return _normalize_host(value)
+        return _normalize_url(value)
+
+    @field_validator("ui_url")
+    @classmethod
+    def validate_ui_url(cls, value: Optional[str]) -> Optional[str]:
+        return _normalize_url(value)
 
 
 class ClientUpdate(BaseModel):
     key: Optional[str] = None
     name: Optional[str] = None
     host: Optional[str] = None
+    ui_url: Optional[str] = None
 
     @field_validator("key")
     @classmethod
@@ -75,7 +82,12 @@ class ClientUpdate(BaseModel):
     @field_validator("host")
     @classmethod
     def validate_host(cls, value: Optional[str]) -> Optional[str]:
-        return _normalize_host(value)
+        return _normalize_url(value)
+
+    @field_validator("ui_url")
+    @classmethod
+    def validate_ui_url(cls, value: Optional[str]) -> Optional[str]:
+        return _normalize_url(value)
 
 
 class ClientRead(BaseModel):
@@ -83,6 +95,7 @@ class ClientRead(BaseModel):
     key: str
     name: str
     host: Optional[str]
+    ui_url: Optional[str]
     category_count: int = 0
     tag_count: int = 0
     binding_count: int = 0

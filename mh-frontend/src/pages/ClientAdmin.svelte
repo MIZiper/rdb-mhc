@@ -451,7 +451,11 @@
                                                             >↳</span
                                                         >
                                                     {/if}
-                                                    {entry.tag.name}
+                                                    <a
+                                                        href={`/tags/${encodeURIComponent(entry.tag.ref)}`}
+                                                    >
+                                                        {entry.tag.name}
+                                                    </a>
                                                 </div>
                                             </td>
                                             <td class="text-muted small">

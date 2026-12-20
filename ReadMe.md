@@ -85,7 +85,14 @@ MetaHub deep search computes tag/binding relations only (`POST /api/search/deep`
 returns matched tags, related tags and bound node refs; it does not fetch item
 metadata). TC/RDB consume those relations through `POST /api/nodes/deep-search`
 and load/display their own visible items; tag search pages use this endpoint.
-See `docs/ARCHITECTURE.md` and each `mh-*/README.md`.
+Binding descriptions and node tags are cached from the client instance
+(`GET /api/nodes/{id}/display`), can be refreshed manually, and link directly to
+the TC node page via the client's `ui_url`. TC/RDB resource tag chips link
+directly to MetaHub's `/tags/:ref` page (tag search pages omit the separate
+button); they do not query MetaHub for binding info, and all binding/cache
+details are displayed in MetaHub. Set `TC_METAHUB_UI` to the MetaHub frontend
+origin when it is not `http://localhost:5133`. See
+`docs/ARCHITECTURE.md` and each `mh-*/README.md`.
 
 ## Tests and CI
 

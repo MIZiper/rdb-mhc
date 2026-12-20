@@ -70,6 +70,22 @@ class NodeDeepSearchList(BaseModel):
     related_tag_refs: list[str] = Field(default_factory=list)
 
 
+class NodeDisplayTag(BaseModel):
+    id: int
+    ref: str
+    name: str
+
+
+class NodeDisplayRead(BaseModel):
+    id: UUID
+    title: str
+    description: Optional[str] = None
+    status: str
+    visibility: str
+    updated_at: datetime
+    tags: list[NodeDisplayTag] = Field(default_factory=list)
+
+
 class NodeCreate(BaseModel):
     title: str
     description: str

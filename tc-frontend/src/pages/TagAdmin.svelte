@@ -32,6 +32,7 @@
     }
 
     let providerMode = $state("local");
+    let metahubUiUrl = $state("");
     let categories: TagCategory[] = $state([]);
     let selectedCategoryId: number | null = $state(null);
     let tags: EditableTag[] = $state([]);
@@ -246,8 +247,10 @@
         try {
             const cfg = await fetch("/api/config").then((r) => r.json());
             providerMode = cfg?.tags?.mode ?? "local";
+            metahubUiUrl = (cfg?.metahub?.ui_url || "").replace(/\/$/, "");
         } catch {
             providerMode = "local";
+            metahubUiUrl = "";
         }
         await loadCategories();
     });
@@ -275,8 +278,9 @@
 
     {#if !isLocal}
         <div class="alert alert-info">
-            The tag catalog is managed by an external provider. This view is
-            read-only; edit tags there and use Sync now to refresh the mirror.
+            The tag catalog is managed by MetaHub. This view is read-only; edit
+            tags in MetaHub and use Sync now to refresh the mirror. Click a tag
+            name to open its MetaHub page.
         </div>
     {/if}
 
@@ -425,6 +429,14 @@
                                                                                 bind:value={entry.tag.draftName}
                                                         aria-label="Tag name"
                                                     />
+                                                {:else if metahubUiUrl && entry.tag.ref}
+                                                    <a
+                                                        href={`${metahubUiUrl}/tags/${encodeURIComponent(entry.tag.ref)}`}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                    >
+                                                        {entry.tag.name} ↗
+                                                    </a>
                                                 {:else}
                                                     <span>{entry.tag.name}</span>
                                                 {/if}

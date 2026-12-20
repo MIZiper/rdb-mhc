@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS clients (
     key TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     host TEXT,
+    ui_url TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -46,9 +47,11 @@ CREATE TABLE IF NOT EXISTS bindings (
     tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE RESTRICT,
     client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
     client_node_id UUID NOT NULL,
-    node_tag_ids INTEGER[] NOT NULL DEFAULT '{}',
+    -- Cached from the client instance when the binding is created/refreshed.
+    node_title TEXT,
     description TEXT,
-    link TEXT,
+    node_tag_ids INTEGER[] NOT NULL DEFAULT '{}',
+    info_updated_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

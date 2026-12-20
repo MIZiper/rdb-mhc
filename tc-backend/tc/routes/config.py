@@ -22,6 +22,10 @@ async def get_config(request: Request, user=Depends(get_optional_user)):
             "mode": current_provider(),
             "hierarchy": True,
         },
+        "metahub": {
+            "ui_url": settings.metahub_ui_url,
+            "client": settings.metahub_client or "",
+        },
     }
     config.update(getattr(request.app.state, "config_extra", {}) or {})
     if user is not None:

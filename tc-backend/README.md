@@ -94,6 +94,8 @@ python -m venv /tmp/tc-wheel
   client's categories/tags are mirrored
 - `TC_METAHUB_TOKEN` — optional bearer token (`METAHUB_SYNC_TOKEN` on the
   MetaHub side) used to read `GET /api/tags/snapshot` when auth is enabled
+- `TC_METAHUB_UI` — MetaHub frontend URL used for "Open in MetaHub" links
+  (default `http://localhost:5133`)
 - `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_HOST` / `POSTGRES_PORT`
 - `KEYCLOAK_URL` / `KEYCLOAK_URL_PUBLIC` / `KEYCLOAK_REALM` / `KEYCLOAK_CLIENT_ID` — Keycloak
   (`KEYCLOAK_URL_PUBLIC` is the browser-reachable URL used as the token issuer;
@@ -131,8 +133,14 @@ Switch to MetaHub with `TC_TAG_PROVIDER=metahub`; startup and
 `POST /api/admin/tags/sync` refresh the local mirror from
 `GET /api/tags/snapshot`. The mirror keeps hidden tags for historical name
 resolution, while `/api/tags/with-parent?exposed_only=true` and the tag
-selector only offer `exposed=true` tags. `POST /api/nodes/by-tag-refs` resolves
+selector only offer `exposed=true` tags. `GET /api/nodes/{id}/display` returns a lightweight node summary (title,
+description, tags with stable refs) used by MetaHub binding caches.
+`POST /api/nodes/by-tag-refs` resolves
 stable provider refs to local tags and applies normal visibility checks.
+TC/RDB frontend resource tag chips build a link to MetaHub `/tags/:ref` using
+`TC_METAHUB_UI` and the mirrored tag ref (tag search pages do not show a
+separate link; TagAdmin links tag names directly). Binding details are shown in
+MetaHub itself, without extra MetaHub lookups from TC.
 `POST /api/nodes/deep-search` asks MetaHub `POST /api/search/deep` for
 matched/related tags and bound node refs (forwarding the caller's
 `Authorization`), then loads visible local items and marks each item as

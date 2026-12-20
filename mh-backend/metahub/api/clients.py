@@ -27,7 +27,7 @@ from metahub.services.catalog import get_category_or_404
 router = APIRouter()
 
 _CLIENT_SELECT = """
-    SELECT c.id, c.key, c.name, c.host, c.created_at, c.updated_at,
+    SELECT c.id, c.key, c.name, c.host, c.ui_url, c.created_at, c.updated_at,
            (SELECT COUNT(*) FROM categories ca WHERE ca.client_id = c.id)
                AS category_count,
            (SELECT COUNT(*) FROM tags t
@@ -77,13 +77,14 @@ async def create_client(
         async with conn.transaction():
             row = await conn.fetchrow(
                 """
-                INSERT INTO clients (key, name, host)
-                VALUES ($1, $2, $3)
+                INSERT INTO clients (key, name, host, ui_url)
+                VALUES ($1, $2, $3, $4)
                 RETURNING id
                 """,
                 body.key,
                 body.name,
                 body.host,
+                body.ui_url,
             )
             await bump_revision(conn)
     except asyncpg.UniqueViolationError:
@@ -113,7 +114,7 @@ async def update_client(
         args.append(value)
         sets.append(f"{field} = ${len(args)}")
 
-    for field in ("key", "name", "host"):
+    for field in ("key", "name", "host", "ui_url"):
         if field in body.model_fields_set:
             add(field, getattr(body, field))
 
