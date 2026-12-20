@@ -15,3 +15,14 @@ members = [
 
 [tool.uv.sources]
 miz-tc = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: tests that require a running PostgreSQL test database",
+]

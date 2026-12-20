@@ -30,9 +30,58 @@ tc/
     schema.sql      # core schema (items + tags), applied on startup
 ```
 
-Downstream example: `../rdb-backend` depends on `miz-tc`, passes its router
-via `create_app(extra_routers=[...], startup_hooks=[...], config_extra={...})`,
-and applies its own schema after the core schema.
+## Using as a downstream package
+
+Install `miz-tc` (from PyPI, a wheel, or another workspace) and compose your
+application with `tc.app.create_app()`. Downstream routers are registered
+before the core router, so they can add routes or override core item endpoints
+such as `/api/nodes/`, `/api/nodes/{id}/meta` and `/api/nodes/{id}/state`:
+
+```python
+from pathlib import Path
+
+from fastapi import APIRouter, Depends
+from asyncpg.connection import Connection
+
+from tc.app import create_app
+from tc.auth.provider import get_current_user
+from tc.db.connection import get_db
+
+router = APIRouter(prefix="/nodes")
+
+
+@router.get("/")
+async def list_nodes(conn: Connection = Depends(get_db), user=Depends(get_current_user)):
+    # Return base metadata plus application-specific fields.
+    ...
+
+
+async def apply_my_schema(conn: Connection) -> None:
+    await conn.execute((Path(__file__).parent / "schema.sql").read_text())
+
+
+app = create_app(
+    title="My TC Application",
+    extra_routers=[router],
+    startup_hooks=[apply_my_schema],
+    config_extra={"profile": "my-app"},
+)
+```
+
+Startup order is: core connection pool → core `tc/db/schema.sql` → each
+`startup_hooks` entry → core router. Keep application tables and extra fields
+in your own schema/tables; the core `nodes` table only stores base item fields.
+See `../rdb-backend/rdb/app.py` for a complete downstream example.
+
+The package does not import downstream modules. A wheel build contains
+`tc/db/schema.sql` and can be installed outside this repository:
+
+```bash
+cd tc-backend
+uv build --out-dir dist
+python -m venv /tmp/tc-wheel
+/tmp/tc-wheel/bin/pip install dist/*.whl
+```
 
 ## Environment variables
 
@@ -84,5 +133,17 @@ Run the core-only app from this directory:
 ```bash
 uv run uvicorn --port=8030 tc.main:app
 ```
+
+For a local development identity without Keycloak:
+
+```bash
+TC_TAG_PROVIDER=local TC_AUTH_DISABLED=true \
+uv run uvicorn --port=8030 tc.main:app
+```
+
+The dev user comes from `TC_DEV_USER_SUB` / `TC_DEV_USER_NAME` and roles from
+`TC_DEV_ROLES` (defaults include all `nodes:*` roles). `/api/config` returns
+`auth_disabled`, `user_sub`, `user_name` and `user_roles`; frontends bypass
+Keycloak when `auth_disabled` is true.
 
 For the full RDB application use `../rdb-backend` (`rdb.main:app`).

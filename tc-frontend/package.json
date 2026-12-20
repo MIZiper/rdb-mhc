@@ -1,11 +1,12 @@
 {
   "name": "@mizip/tc",
   "version": "0.0.2",
-  "description": "TemplateClient for RDB resource browsing.",
+  "description": "Reusable TemplateClient core UI for Svelte applications.",
   "keywords": [
-    "rdb",
-    "client",
-    "resource"
+    "templateclient",
+    "tc",
+    "resource",
+    "svelte"
   ],
   "homepage": "https://github.com/miziper/rdb-mhc#readme",
   "bugs": {
@@ -18,7 +19,7 @@
   "license": "Apache-2.0",
   "author": "MIZiper",
   "type": "module",
-  "svelte": "./src/index.ts",
+  "svelte": "./dist-lib/index.js",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -43,8 +44,9 @@
   },
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "svelte": "./src/index.ts",
+      "source": "./src/index.ts",
+      "types": "./dist-lib/index.d.ts",
+      "svelte": "./dist-lib/index.js",
       "default": "./dist-lib/index.js"
     }
   },

@@ -28,4 +28,9 @@ rdb-frontend     ──depends on──▶  tc-frontend     (@mizip/tc, publisha
    - core `nodes` 表只保留基础 item 字段，不再包含 `content_type`、`source_*`、`frozen`、`validate_key` 等字段。
    - RDB 使用独立表 `rdb_contents`、`rdb_source_links` 存储类型内容、外部系统绑定和 `validate_key`，并拥有自己的扩展元数据/状态路由与前端列表/详情展示。
    - `frozen` 状态配置、`SourceItem`、source candidates、push/frozen 校验都归 RDB 应用；dac_web/tpl 仍然通过 RDB 后端的 `/api/nodes/{id}/state` 等接口对接。
-4. **后续**：将 MetaHub 关系绑定与深度检索独立为可选联邦能力。
+4. **已实现**：发布包与下游体验验证：
+   - `miz-tc` wheel 包含 `tc/db/schema.sql`，可在仓库外的临时 venv 中安装并通过 `create_app(extra_routers=..., startup_hooks=..., config_extra=...)` 创建应用；下游路由可覆盖核心 item 路由。
+   - `@mizip/tc` 发布入口指向 `dist-lib/`；`source` export condition 仅用于 monorepo 源码开发，发布的 tarball 不依赖 TC 源码目录。
+   - 独立 TC 支持 `TC_AUTH_DISABLED=true` 开发认证（`TC_DEV_USER_*`/`TC_DEV_ROLES`），前端按 `/api/config.auth_disabled` 跳过 Keycloak。
+   - `tests/` 覆盖 TC core（权限、可见性、审阅状态机、标签目录）与 RDB 应用（类型化内容、查询/聚合、push/贡献、source link、frozen）；`.github/workflows/ci.yml` 在 PostgreSQL 18 上运行测试并检查前端构建与打包。
+5. **后续**：将 MetaHub 关系绑定与深度检索独立为可选联邦能力。

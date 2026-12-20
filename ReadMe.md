@@ -28,3 +28,65 @@ tag catalog inside the TC database. Set `TC_TAG_PROVIDER=metahub` to mirror
 MetaHub's catalog into TC; the frontend always talks to TC's own `/api/tags/*`
 endpoints. See `docs/ARCHITECTURE.md` for the TC-core / RDB-application
 boundary.
+
+## Standalone TC core
+
+The TC packages can run on their own with only the base item shell, tags,
+auth/review and visibility:
+
+```bash
+# PostgreSQL on 5430, database `tc`
+cd tc-backend
+uv run uvicorn --port=8030 tc.main:app
+
+# In another terminal, from the repository root
+VITE_API_PORT=8030 pnpm --filter @mizip/tc run dev --port 5130
+```
+
+For local development without Keycloak, enable the dev identity:
+
+```bash
+TC_TAG_PROVIDER=local TC_AUTH_DISABLED=true \
+uv run uvicorn --port=8030 tc.main:app
+```
+
+`TC_DEV_ROLES` defaults to `nodes:create,nodes:read_all,nodes:edit_any,nodes:review`.
+RDB and standalone TC share the same `5430/8030/5130` ports, so run only one
+at a time. The root `.vscode/tasks.json` exposes the `TC` task for this mode.
+
+## Tests and CI
+
+Backend integration tests live in `tests/` and require PostgreSQL 18. They
+create TC and RDB schemas, then exercise the core item/review/tag API and the
+RDB typed-content, query/aggregate, push, source-link and frozen flows.
+
+```bash
+# Example temporary PostgreSQL
+podman run -d --rm --name rdb_test_pg \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=password -e POSTGRES_DB=tc \
+  -p 55430:5432 docker.io/library/postgres:18
+
+uv sync --all-packages --group dev
+TEST_POSTGRES_PORT=55430 TEST_POSTGRES_DB=tc \
+  uv run --all-packages --group dev pytest -q
+```
+
+Override the connection with `TEST_POSTGRES_HOST`, `TEST_POSTGRES_PORT`,
+`TEST_POSTGRES_USER`, `TEST_POSTGRES_PASSWORD` and `TEST_POSTGRES_DB`.
+`.github/workflows/ci.yml` runs the backend tests against a PostgreSQL service
+container, checks/builds both frontends, and verifies the publishable packages.
+
+## Packaging checks
+
+```bash
+# Python wheel/sdist (package includes tc/db/schema.sql)
+cd tc-backend && uv build --out-dir dist
+
+# Svelte library + npm tarball
+pnpm --filter @mizip/tc build:svelte
+cd tc-frontend && pnpm pack --pack-destination /tmp/tc-pack
+```
+
+Published `@mizip/tc` resolves `svelte`/`default` to `dist-lib/`; the
+`source` export condition is used only inside the monorepo so RDB can consume
+`tc-frontend/src` directly during development.
