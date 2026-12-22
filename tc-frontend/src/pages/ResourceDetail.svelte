@@ -25,7 +25,7 @@
     } from "../lib/utils/ui";
 
     let router: any = getContext("router");
-    const item_id = router.route.getParams("/items/:id").id;
+    const item_id = router.route.params.id;
 
     let item: ItemDetail | null = $state(null);
     let error = $state("");

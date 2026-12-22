@@ -66,7 +66,7 @@ export async function checkAuth(config: KeycloakConfig): Promise<AuthState> {
             const resourceAccess = tp.resource_access as Record<string, { roles?: string[] }> | undefined;
             const clientRoles = resourceAccess?.[config.clientId]?.roles ?? [];
             const realmRoles = (tp.realm_access as { roles?: string[] } | undefined)?.roles ?? [];
-            _roles = [...new Set([...clientRoles, ...realmRoles])];
+            _roles = Array.from(new Set(clientRoles.concat(realmRoles)));
         }
 
         const state = getAuthState();

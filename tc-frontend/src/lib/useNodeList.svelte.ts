@@ -20,9 +20,9 @@ export function useNodeList(pageSize = 10) {
     let totalPages = $derived(Math.max(1, Math.ceil(total / pageSize)));
 
     async function toItems(rawItems: any[]): Promise<ItemMeta[]> {
-        const uniqueTagIds = [
-            ...new Set(rawItems.flatMap((item) => item.tag_ids)),
-        ] as number[];
+        const uniqueTagIds = Array.from(
+            new Set(rawItems.flatMap((item) => item.tag_ids)),
+        ) as number[];
         const cache = await fetchTagsInfo(uniqueTagIds);
         return rawItems.map((e) => ({
             id: e.id,

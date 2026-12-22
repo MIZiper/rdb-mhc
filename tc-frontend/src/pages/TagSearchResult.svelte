@@ -45,9 +45,9 @@
             }
             const data = await res.json();
 
-            const uniqueTagIds = [
-                ...new Set(data.items.flatMap((item: any) => item.tag_ids)),
-            ] as number[];
+            const uniqueTagIds = Array.from(
+                new Set(data.items.flatMap((item: any) => item.tag_ids)),
+            ) as number[];
 
             const tags_cache = await fetchTagsInfo(uniqueTagIds);
 
