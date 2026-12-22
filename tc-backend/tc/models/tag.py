@@ -17,7 +17,7 @@ class TagCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     category_id: Optional[int] = None
     parent_id: Optional[int] = None
-    exposed: bool = False
+    exposed: bool = True
 
 
 class TagUpdate(BaseModel):

@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS tag_catalog (
     category_id  INTEGER REFERENCES tag_categories(id) ON DELETE SET NULL,
     parent_id    INTEGER REFERENCES tag_catalog(id) ON DELETE SET NULL,
     name         TEXT NOT NULL,
-    exposed      BOOLEAN NOT NULL DEFAULT FALSE,
+    exposed      BOOLEAN NOT NULL DEFAULT TRUE,
     state        TEXT NOT NULL DEFAULT 'active',
     updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (provider_id, external_ref)

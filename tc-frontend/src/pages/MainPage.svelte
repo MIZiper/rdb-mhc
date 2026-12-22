@@ -13,7 +13,7 @@
     import { searchParams } from "sv-router";
     import ResourceItem from "../components/ResourceItem.svelte";
     import Pagination from "../components/Pagination.svelte";
-    import { authFetch, getAuthContext } from "../lib/auth";
+    import { authFetch } from "../lib/auth";
     import { useNodeList } from "../lib/useNodeList.svelte";
 
     let router: any = getContext("router");
@@ -48,7 +48,6 @@
     $effect(() => {
         const q = String(searchParams.get("q") || "");
         const page = parseInt(String(searchParams.get("page") || "1"), 10);
-        const _auth = getAuthContext();
         loadPage(q, isNaN(page) || page < 1 ? 1 : page);
     });
 </script>

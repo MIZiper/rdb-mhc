@@ -16,6 +16,7 @@
   import { setContext, onMount } from "svelte";
   import {
     checkAuth,
+    fetchAppConfig,
     login,
     logout,
     setAuthContext,
@@ -37,7 +38,7 @@
   let kcConfig: KeycloakConfig | null = $state(null);
 
   onMount(async () => {
-    const config = await fetch("/api/config").then(r => r.json());
+    const config = await fetchAppConfig();
     if (config.auth_disabled) {
       const state: AuthState = {
         authenticated: true,
@@ -52,8 +53,13 @@
       auth = state;
       return;
     }
-    kcConfig = { url: config.kc_url, realm: config.kc_realm, clientId: config.kc_client_id };
-    auth = await checkAuth(kcConfig);
+    const keycloakConfig: KeycloakConfig = {
+      url: config.kc_url ?? "",
+      realm: config.kc_realm ?? "",
+      clientId: config.kc_client_id ?? "",
+    };
+    kcConfig = keycloakConfig;
+    auth = await checkAuth(keycloakConfig);
   });
 
   async function doLogin() { if (kcConfig) await login(kcConfig); }

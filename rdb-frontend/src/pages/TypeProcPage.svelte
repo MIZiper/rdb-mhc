@@ -14,7 +14,7 @@
     import { fetchTagsInfo, constructTagsById } from "@mizip/tc";
     import { searchParams } from "sv-router";
     import { registry } from "../modules/registry";
-    import { authFetch, getAuthContext } from "@mizip/tc";
+    import { authFetch } from "@mizip/tc";
 
     let router: any = getContext("router");
     const type_name = router.route.getParams("/types/:type_name").type_name;
@@ -116,9 +116,9 @@
 
     $effect(() => {
         const page = parseInt(String(searchParams.get("page") || "1"), 10);
-        const _auth = getAuthContext();
-        currentPage = isNaN(page) || page < 1 ? 1 : page;
-        loadData(currentPage);
+        const targetPage = isNaN(page) || page < 1 ? 1 : page;
+        currentPage = targetPage;
+        loadData(targetPage);
     });
 
     function toggleItem(id: string) {

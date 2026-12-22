@@ -13,6 +13,7 @@
     } from "@sveltestrap/sveltestrap";
     import { onMount } from "svelte";
     import { authFetch } from "../lib/auth";
+    import { fetchAppConfig } from "../lib/api/config";
     import type { TagCategory, TagMeta } from "../types";
     import {
         createTag,
@@ -45,7 +46,7 @@
     let categoryNameDraft = $state("");
     let newTagName = $state("");
     let newTagParentId: number | null = $state(null);
-    let newTagExposed = $state(false);
+    let newTagExposed = $state(true);
 
     const isLocal = $derived(providerMode === "local");
 
@@ -184,7 +185,7 @@
             });
             newTagName = "";
             newTagParentId = null;
-            newTagExposed = false;
+            newTagExposed = true;
             await loadTags();
             message = "Tag created";
         } catch (e: any) {
@@ -245,7 +246,7 @@
 
     onMount(async () => {
         try {
-            const cfg = await fetch("/api/config").then((r) => r.json());
+            const cfg = await fetchAppConfig();
             providerMode = cfg?.tags?.mode ?? "local";
             metahubUiUrl = (cfg?.metahub?.ui_url || "").replace(/\/$/, "");
         } catch {

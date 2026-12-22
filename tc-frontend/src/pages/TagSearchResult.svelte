@@ -5,7 +5,7 @@
 
     import { getContext } from "svelte";
     import { constructTagsById, fetchTagsInfo } from "../lib/api/tags";
-    import { authFetch, getAuthContext } from "../lib/auth";
+    import { authFetch } from "../lib/auth";
 
     let router: any = getContext("router");
     let items: ItemMeta[] = $state([]);
@@ -82,9 +82,9 @@
         const tag_id_str = router.route.getParams(
             "/tags/:tag_id/:tag_str",
         ).tag_id;
-        const _auth = getAuthContext();
-        currentTagId = Number(tag_id_str);
-        loadData([currentTagId]).then(() => {});
+        const tagId = Number(tag_id_str);
+        currentTagId = tagId;
+        loadData([tagId]).then(() => {});
     });
 </script>
 

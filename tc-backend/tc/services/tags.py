@@ -91,7 +91,7 @@ async def create_local_tag(
     name: str,
     category_id: int | None,
     parent_id: int | None,
-    exposed: bool,
+    exposed: bool = True,
 ) -> Any:
     ref = f"local:tag:{uuid.uuid4().hex}"
     return await conn.fetchrow(
