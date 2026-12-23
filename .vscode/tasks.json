@@ -6,11 +6,9 @@
 			"type": "shell",
 			"problemMatcher": [],
 			"command": [
-				"cd mh-backend",
-				"&&",
 				"podman run -it --rm --name mh_postgres",
 				"-e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=password -e POSTGRES_DB=metahub -p 5433:5432",
-				"-v ./metahub/db/:/docker-entrypoint-initdb.d/",
+				"-v mh-backend/metahub/db/:/docker-entrypoint-initdb.d/",
 				"docker.io/library/postgres"
 			],
 		},
@@ -24,11 +22,9 @@
 				}
 			},
 			"command": [
-				"cd mh-backend",
-				"&&",
 				"until pg_isready -h localhost -p 5433; do echo 'Waiting for Postgres...'; sleep 1; done",
 				"&&",
-				"uv run uvicorn --reload --port=8033 metahub.main:app"
+				"uv run uvicorn --port=8033 metahub.main:app"
 			]
 		},
 		{
@@ -41,11 +37,9 @@
 				}
 			},
 			"command": [
-				"cd mh-frontend",
-				"&&",
 				"until /bin/nc -z localhost 8033; do sleep 1; done",
 				"&&",
-				"pnpm run dev --port 5133 --open",
+				"pnpm --filter @mizip/metahub run dev --port 5133 --open",
 			]
 		},
 		{
@@ -63,11 +57,9 @@
 			"type": "shell",
 			"problemMatcher": [],
 			"command": [
-				"cd rdb-backend",
-				"&&",
 				"podman run -it --rm --name tc_postgres",
 				"-e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=password -e POSTGRES_DB=tc -p 5430:5432",
-								"docker.io/library/postgres"
+				"docker.io/library/postgres"
 			],
 		},
 		{
@@ -86,11 +78,9 @@
 				}
 			},
 			"command": [
-				"cd rdb-backend",
-				"&&",
 				"until pg_isready -h localhost -p 5430; do echo 'Waiting for Postgres...'; sleep 1; done",
 				"&&",
-				"uv run uvicorn --reload --port=8030 rdb.main:app"
+				"uv run uvicorn --port=8030 rdb.main:app"
 			]
 		},
 		{
@@ -103,11 +93,9 @@
 				}
 			},
 			"command": [
-				"cd rdb-frontend",
-				"&&",
 				"until /bin/nc -z localhost 8030; do sleep 1; done",
 				"&&",
-				"pnpm run dev --port 5130 --open",
+				"pnpm --filter @mizip/rdb run dev --port 5130 --open",
 			]
 		},
 		{
