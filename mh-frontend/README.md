@@ -31,5 +31,5 @@ The old canvas/d3-force graph editor and `Test Page` have been removed.
 
 - `pnpm dev` — Vite dev server
 - `pnpm build` — production app build
-- `pnpm build:svelte` — library build to `dist-lib/`
 - `pnpm check` — svelte-check + tsc
+- `pnpm pack` — npm tarball containing `src/` (published directly as source)

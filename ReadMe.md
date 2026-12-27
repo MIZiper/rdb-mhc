@@ -125,11 +125,11 @@ container, checks/builds both frontends, and verifies the publishable packages.
 # Python wheel/sdist (package includes tc/db/schema.sql)
 cd tc-backend && uv build --out-dir dist
 
-# Svelte library + npm tarball
-pnpm --filter @mizip/tc build:svelte
+# npm tarball (publishes raw TypeScript/Svelte source)
 cd tc-frontend && pnpm pack --pack-destination /tmp/tc-pack
 ```
 
-Published `@mizip/tc` resolves `svelte`/`default` to `dist-lib/`; the
-`source` export condition is used only inside the monorepo so RDB can consume
-`tc-frontend/src` directly during development.
+Published `@mizip/tc` and `@mizip/metahub` publish `src/` directly:
+`exports` (`types`/`svelte`/`default`) all point to `./src/index.ts`, and the
+tarball does not contain a compiled `dist-lib/`. Downstream Svelte/Vite
+projects compile the package source; there is no `build:svelte` step.

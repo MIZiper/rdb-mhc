@@ -49,7 +49,7 @@ function applyKeycloakUser() {
         resourceAccess?.[authClientId()]?.roles ?? [];
     const realmRoles = (parsed.realm_access as { roles?: string[] } | undefined)
         ?.roles ?? [];
-    auth.roles = [...new Set([...clientRoles, ...realmRoles])];
+    auth.roles = Array.from(new Set(clientRoles.concat(realmRoles)));
     auth.authenticated = true;
     auth.user = {
         sub: keycloak.subject || parsed.sub || "",

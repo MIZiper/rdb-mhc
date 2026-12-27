@@ -43,11 +43,10 @@ import {
 } from "@mizip/tc";
 ```
 
-Published packages resolve `svelte`/`default` (and TypeScript `types`) to the
-built `dist-lib/` output, so downstream projects do not need access to the TC
-source directory. The `source` export condition points to `src/index.ts` and
-is used only by in-repo consumers (RDB's Vite config enables it through
-`resolve.conditions`, and its `tsconfig.app.json` uses `customConditions`).
+The package publishes its TypeScript/Svelte source directly: `exports`
+(`types`/`svelte`/`default`) all resolve to `./src/index.ts`, and `files` only
+includes `src/`. Downstream Svelte/Vite projects compile the source as part of
+their normal build; there is no compiled `dist-lib/` output.
 
 The package exports the auth helpers/state, core API clients (`request`,
 `postJson`, node state, tag catalog CRUD), `ItemMeta`/`ItemDetail`/tag types,
@@ -66,9 +65,7 @@ so downstream consumers must render `<Styles />` or provide the same styles.
 ## Scripts
 
 - `pnpm dev` — core-only Vite dev server
-- `pnpm build` — production build to `dist/`
-- `pnpm build:svelte` — library build to `dist-lib/`
+- `pnpm build` — production app build to `dist/`
 - `pnpm check` — svelte-check + tsc
-- `pnpm pack` — npm tarball containing `dist-lib/` (and `src/` for the
-  monorepo source condition); use `--pack-destination` to choose the output
-  directory
+- `pnpm pack` — npm tarball containing `src/`; use `--pack-destination` to
+  choose the output directory
