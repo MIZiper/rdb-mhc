@@ -2,6 +2,11 @@
 
 Svelte 5 UI for the MetaHub tag catalog service (`@mizip/metahub`).
 
+The package publishes TypeScript/Svelte source directly. Downstream Vite dev
+servers should add `@mizip/metahub` to `optimizeDeps.exclude` so
+`vite-plugin-svelte` does not prebundle its `.svelte.ts` rune modules without
+TypeScript preprocessing.
+
 ## Features
 
 - Keycloak login (shared realm `master`, client `miz`), dev-auth support from

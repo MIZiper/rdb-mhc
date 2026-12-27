@@ -48,6 +48,22 @@ The package publishes its TypeScript/Svelte source directly: `exports`
 includes `src/`. Downstream Svelte/Vite projects compile the source as part of
 their normal build; there is no compiled `dist-lib/` output.
 
+Because the package contains `.svelte.ts` rune modules, Vite dev servers must
+add it to `optimizeDeps.exclude`:
+
+```ts
+export default defineConfig({
+  optimizeDeps: { exclude: ["@mizip/tc"] },
+});
+```
+
+Otherwise `vite-plugin-svelte`'s dev dependency optimizer (`optimize-module`)
+compiles `.svelte.ts` directly without TypeScript preprocessing and reports
+`Unexpected token`. Disabling `vitePlugin.prebundleSvelteLibraries` in
+`svelte.config.js` is an alternative. Use Vite 8+ and
+`@sveltejs/vite-plugin-svelte` 7.4+ (6.x fails to load virtual CSS modules with
+the `?v=` version query in this excluded-package setup).
+
 The package exports the auth helpers/state, core API clients (`request`,
 `postJson`, node state, tag catalog CRUD), `ItemMeta`/`ItemDetail`/tag types,
 `useNodeList`, UI helpers, components (`NewResource`, `ResourceItem`,

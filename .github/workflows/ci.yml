@@ -90,4 +90,7 @@ jobs:
         run: |
           pnpm --filter @mizip/tc pack --pack-destination /tmp/tc-pack
           tar -tzf /tmp/tc-pack/*.tgz | grep -q 'package/src/index.ts'
-          ! tar -tzf /tmp/tc-pack/*.tgz | grep -q 'package/dist-lib/'
+          if tar -tzf /tmp/tc-pack/*.tgz | grep -q 'package/dist-lib/'; then
+            echo "Unexpected dist-lib in @mizip/tc tarball" >&2
+            exit 1
+          fi

@@ -9,6 +9,11 @@ const apiTarget = `http://${apiHost}:${apiPort}`;
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [svelte()],
+  optimizeDeps: {
+    // Source-published Svelte packages can contain .svelte.ts rune modules;
+    // vite-plugin-svelte's dev dependency optimizer does not preprocess TS.
+    exclude: ["@mizip/tc"],
+  },
   server: {
     proxy: {
       "/api": {

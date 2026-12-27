@@ -133,3 +133,16 @@ Published `@mizip/tc` and `@mizip/metahub` publish `src/` directly:
 `exports` (`types`/`svelte`/`default`) all point to `./src/index.ts`, and the
 tarball does not contain a compiled `dist-lib/`. Downstream Svelte/Vite
 projects compile the package source; there is no `build:svelte` step.
+
+Source packages keep `.svelte.ts` rune modules with TypeScript syntax, so
+downstream Vite dev servers must add the packages they consume to
+`optimizeDeps.exclude` (for example
+`optimizeDeps: { exclude: ["@mizip/tc"] }`). `vite-plugin-svelte`'s dev
+dependency prebundler (`optimize-module`) calls `compileModule` without the
+TypeScript preprocessor, so prebundling these packages fails with
+`Unexpected token`. Alternatively set
+`vitePlugin.prebundleSvelteLibraries: false` in `svelte.config.js`.
+
+Use Vite 8+ with `@sveltejs/vite-plugin-svelte` 7.4+. Plugin 6.x fails to load
+virtual CSS modules containing the `?v=<browserHash>` query that Vite adds to
+excluded `node_modules` files.
