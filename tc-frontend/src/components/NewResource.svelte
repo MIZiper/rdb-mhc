@@ -2,6 +2,7 @@
     import TagsSelector from "./TagsSelector.svelte";
     import type { TagMeta } from "../types";
     import {
+        Badge,
         Button,
         Card,
         CardBody,
@@ -48,6 +49,10 @@
             item.tags = _tags;
         }
         tagSelectorOpen = false;
+    }
+
+    function removeTag(tag: TagMeta) {
+        item.tags = item.tags.filter((t) => t !== tag);
     }
 
     let saving = $state(false);
@@ -118,19 +123,33 @@
             />
         {/if}
 
-        <Button
-            class="mt-4"
-            onclick={() => {
-                tagSelectorOpen = true;
-            }}>Edit Tags</Button
-        >
-        <p class="small text-secondary mb-0">
-            <i>Tags:</i>
-            <span>{item.tags.map((e) => e.name).join(", ")}</span>
-            <br />
-            <i>TagsStr:</i>
-            <span>{item.tags.map((e) => e.id).join(";")}</span>
-        </p>
+        <Label class="mt-4">Tags</Label>
+        <div class="d-flex flex-wrap align-items-center gap-1">
+            {#each item.tags as tag (tag.id ?? tag.name)}
+                <Badge class="d-inline-flex align-items-center gap-1 pe-1">
+                    {tag.name}
+                    <button
+                        type="button"
+                        class="btn-close btn-close-white"
+                        style="font-size:0.6rem;"
+                        aria-label="Remove {tag.name}"
+                        title="Remove"
+                        onclick={() => removeTag(tag)}
+                    ></button>
+                </Badge>
+            {/each}
+            {#if item.tags.length === 0}
+                <span class="small text-secondary">No tags selected</span>
+            {/if}
+            <Button
+                size="sm"
+                color="link"
+                class="p-0 ms-1"
+                onclick={() => {
+                    tagSelectorOpen = true;
+                }}>Edit Tags</Button
+            >
+        </div>
     </CardBody>
     <CardFooter>
         {#if errorMsg}
@@ -147,10 +166,14 @@
     </CardFooter>
 </Card>
 
-<TagsSelector
-    isOpen={tagSelectorOpen}
-    onSelect={useTags}
-    onCancel={() => {
-        tagSelectorOpen = false;
-    }}
-/>
+{#if tagSelectorOpen}
+    <TagsSelector
+        isOpen={true}
+        initialTags={item.tags}
+        allowEmpty
+        onSelect={useTags}
+        onCancel={() => {
+            tagSelectorOpen = false;
+        }}
+    />
+{/if}
